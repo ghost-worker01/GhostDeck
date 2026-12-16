@@ -181,9 +181,14 @@ abstract class BaseSlotActivity(private val slotNumber: Int) : ComponentActivity
                 if (proxyUrl.isBlank()) {
                     ProxyController.getInstance().clearProxyOverride({ it.run() }, {})
                 } else {
-                    val clean = proxyUrl.trim().removePrefix("http://").removePrefix("https://")
+                    val raw = proxyUrl.trim()
+                    val rule = if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("socks5://")) {
+                        raw
+                    } else {
+                        "http://$raw"
+                    }
                     val config = ProxyConfig.Builder()
-                        .addProxyRule(if (proxyUrl.contains("://")) proxyUrl.trim() else "http://$clean"\)
+                        .addProxyRule(rule)
                         .addDirect()
                         .build()
                     ProxyController.getInstance().setProxyOverride(config, { it.run() }, {})
