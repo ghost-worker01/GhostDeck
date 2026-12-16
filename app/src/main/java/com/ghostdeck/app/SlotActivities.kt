@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.Message
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -16,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -67,7 +67,13 @@ abstract class BaseSlotActivity(private val slotNumber: Int) : ComponentActivity
                 }
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF18191A))
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
@@ -77,17 +83,21 @@ abstract class BaseSlotActivity(private val slotNumber: Int) : ComponentActivity
                             cachedWebView?.destroy()
                             loadedUrl = slotUrl
                             WebView(ctx).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
                                 settings.apply {
                                     javaScriptEnabled = true
                                     domStorageEnabled = true
                                     databaseEnabled = true
                                     useWideViewPort = true
-                                    loadWithOverviewMode = true
-                                    setSupportZoom(true)
-                                    builtInZoomControls = true
+                                    loadWithOverviewMode = false
+                                    setSupportZoom(false)
+                                    builtInZoomControls = false
                                     displayZoomControls = false
                                     javaScriptCanOpenWindowsAutomatically = true
-                                    setSupportMultipleWindows(true)
+                                    setSupportMultipleWindows(false)
                                     mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                                     userAgentString = settings.userAgentString
                                         .replace("; wv", "")
@@ -102,11 +112,7 @@ abstract class BaseSlotActivity(private val slotNumber: Int) : ComponentActivity
                                         request: WebResourceRequest?
                                     ): Boolean {
                                         val target = request?.url?.toString() ?: return false
-                                        if (target.startsWith("http://") || target.startsWith("https://")) {
-                                            view?.loadUrl(target)
-                                            return true
-                                        }
-                                        return false
+                                        return !(target.startsWith("http://") || target.startsWith("https://"))
                                     }
 
                                     override fun onPageFinished(view: WebView?, url: String?) {
@@ -122,20 +128,7 @@ abstract class BaseSlotActivity(private val slotNumber: Int) : ComponentActivity
                                     }
                                 }
 
-                                webChromeClient = object : WebChromeClient() {
-                                    override fun onCreateWindow(
-                                        view: WebView?,
-                                        isDialog: Boolean,
-                                        isUserGesture: Boolean,
-                                        resultMsg: Message?
-                                    ): Boolean {
-                                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                                        transport.webView = this@apply
-                                        resultMsg.sendToTarget()
-                                        return true
-                                    }
-                                }
-
+                                webChromeClient = WebChromeClient()
                                 loadUrl(slotUrl)
                             }.also { cachedWebView = it }
                         }
