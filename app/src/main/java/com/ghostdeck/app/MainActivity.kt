@@ -1,5 +1,6 @@
 package com.ghostdeck.app
 
+import androidx.compose.runtime.mutableIntStateOf
 import android.content.Intent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -438,11 +439,11 @@ fun GhostDeckFullWorkspace() {
 }
 
 @Composable
-fun CountryFlagIcon(country: String, modifier: Modifier = Modifier.size(20.dp)) {
+fun CountryFlagIcon(country: String, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(4.dp),
         border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.45f)),
-        modifier = modifier.size(width = 24.dp, height = 16.dp)
+        modifier = modifier.size(width = 22.dp, height = 15.dp)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -465,11 +466,7 @@ fun CountryFlagIcon(country: String, modifier: Modifier = Modifier.size(20.dp)) 
                 "United States" -> {
                     val stripeH = h / 7f
                     for (i in 0 until 7) {
-                        drawRect(
-                            if (i % 2 == 0) Color(0xFFDC2626) else Color.White,
-                            Offset(0f, i * stripeH),
-                            Size(w, stripeH)
-                        )
+                        drawRect(if (i % 2 == 0) Color(0xFFDC2626) else Color.White, Offset(0f, i * stripeH), Size(w, stripeH))
                     }
                     drawRect(Color(0xFF1E3A8A), Offset.Zero, Size(w * 0.45f, h * 0.55f))
                 }
@@ -520,9 +517,7 @@ fun CountryFlagIcon(country: String, modifier: Modifier = Modifier.size(20.dp)) 
                     drawCircle(Color.White, radius = h * 0.22f, center = Offset(w / 2f, h / 2f))
                     drawCircle(Color(0xFFDC2626), radius = h * 0.08f, center = Offset(w / 2f, h / 2f))
                 }
-                else -> {
-                    drawRect(Color(0xFF0284C7), Offset.Zero, Size(w, h))
-                }
+                else -> drawRect(Color(0xFF0284C7), Offset.Zero, Size(w, h))
             }
         }
     }
