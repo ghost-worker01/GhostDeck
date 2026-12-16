@@ -1,6 +1,11 @@
 package com.ghostdeck.app
 
 import android.content.Intent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.net.VpnService
+import android.net.Uri
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -1147,12 +1152,67 @@ fun NetworkSubScreen(
     onSaveGlobalProxy: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var proxyInput by remember { mutableStateOf(globalProxy) }
+    var vpnConnectedTo by remember { mutableStateOf(BuiltInVpnManager.connectedCountry) }
+    var vpnStatusMsg by remember { mutableStateOf<String?>(null) }
+    var isConnecting by remember { mutableStateOf(false) }
+    var showConfDialog by remember { mutableStateOf(false) }
+    var confTextInput by remember { mutableStateOf("") }
+    var configVersion by remember { mutableIntStateOf(0) }
+
     val countries = listOf(
         "Singapore", "Japan", "United States", "Germany",
         "United Kingdom", "Netherlands", "South Korea", "Australia",
         "Canada", "France", "Hong Kong", "Indonesia"
     )
+
+    fun startBuiltInConnect() {
+        isConnecting = true
+        vpnStatusMsg = "Menghubungkan ke $selectedCountry..."
+        scope.launch {
+            val res = BuiltInVpnManager.connectCountry(context, selectedCountry)
+            isConnecting = false
+            res.onSuccess {
+                vpnConnectedTo = selectedCountry
+                vpnStatusMsg = "VPN Internal Aktif: $selectedCountry"
+                onCheckIp()
+            }.onFailure { err ->
+                vpnConnectedTo = null
+                vpnStatusMsg = "Gagal: ${err.localizedMessage ?: "Periksa file .conf"}"
+            }
+        }
+    }
+
+    val vpnPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            startBuiltInConnect()
+        } else {
+            vpnStatusMsg = "Izin VPN ditolak oleh sistem Android"
+        }
+    }
+
+    val confFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                if (text.contains("[Interface]") && text.contains("[Peer]")) {
+                    BuiltInVpnManager.saveCountryConfig(context, selectedCountry, text)
+                    configVersion++
+                    vpnStatusMsg = "File .conf disimpan untuk $selectedCountry! Ketuk Connect VPN."
+                } else {
+                    vpnStatusMsg = "File bukan konfigurasi WireGuard (.conf) yang valid"
+                }
+            } catch (e: Exception) {
+                vpnStatusMsg = "Gagal membaca file: ${e.message}"
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -1164,45 +1224,137 @@ fun NetworkSubScreen(
             Text("< Back", color = Color.White)
         }
         Text("NETWORK", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-        Text("COUNTRY VPN, PUBLIC IP CHECK, & PER-AGENT PROXY", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+        Text("BUILT-IN WIREGUARD VPN, IP CHECK & PROXY", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
 
         GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Country VPN", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("IP: $currentIp", color = Color(0xFF60A5FA), fontSize = 13.sp)
+            val isThisConnected = vpnConnectedTo == selectedCountry
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Built-in Country VPN", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(
+                        text = if (vpnConnectedTo != null) "● Connected: $vpnConnectedTo" else "○ VPN Disconnected",
+                        color = if (vpnConnectedTo != null) Color(0xFF4ADE80) else Color(0xFFFBBF24),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("IP: $currentIp", color = Color(0xFF60A5FA), fontSize = 13.sp)
+                }
+                OutlinedButton(onClick = { confFilePickerLauncher.launch("*/*") }) {
+                    Text("Import .conf", color = Color.White, fontSize = 11.sp)
+                }
+            }
+
+            if (vpnStatusMsg != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(vpnStatusMsg!!, color = Color(0xFFD8B4FE), fontSize = 12.sp)
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
+
+            val hasSelectedConf = remember(selectedCountry, configVersion) {
+                BuiltInVpnManager.hasCountryConfig(context, selectedCountry)
+            }
 
             countries.chunked(2).forEach { pair ->
                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { country ->
                         val active = selectedCountry == country
+                        val hasConf = remember(country, configVersion) {
+                            BuiltInVpnManager.hasCountryConfig(context, country)
+                        }
                         Button(
                             onClick = { onSelectCountry(country) },
                             modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (active) Color.White else Color.White.copy(alpha = 0.08f)
                             )
                         ) {
-                            Text(country, color = if (active) Color(0xFF1A1836) else Color.White, fontSize = 12.sp, maxLines = 1)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CountryFlagIcon(country = country)
+                                Text(
+                                    text = if (hasConf) "✓ $country" else country,
+                                    color = if (active) Color(0xFF1A1836) else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            Button(
-                onClick = onOpenAndroidVpn,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White)
-            ) {
-                Text("Connect VPN • $selectedCountry", color = Color(0xFF1A1836), fontWeight = FontWeight.Bold)
+
+            if (isThisConnected) {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            BuiltInVpnManager.disconnect()
+                            vpnConnectedTo = null
+                            vpnStatusMsg = "VPN Diputuskan"
+                            onCheckIp()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CountryFlagIcon(country = selectedCountry)
+                        Text("Disconnect VPN • $selectedCountry", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else {
+                Button(
+                    onClick = {
+                        if (!hasSelectedConf) {
+                            confTextInput = BuiltInVpnManager.getCountryConfig(context, selectedCountry)
+                            showConfDialog = true
+                        } else {
+                            val prepIntent = VpnService.prepare(context)
+                            if (prepIntent != null) {
+                                vpnPermissionLauncher.launch(prepIntent)
+                            } else {
+                                startBuiltInConnect()
+                            }
+                        }
+                    },
+                    enabled = !isConnecting,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CountryFlagIcon(country = selectedCountry)
+                        Text(
+                            text = if (isConnecting) "Connecting..." else if (hasSelectedConf) "Connect VPN • $selectedCountry" else "Setup .conf • $selectedCountry",
+                            color = Color(0xFF1A1836),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
+
             Spacer(modifier = Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onCheckIp, modifier = Modifier.weight(1f)) {
                     Text("Check Current IP", color = Color.White, fontSize = 12.sp)
                 }
-                OutlinedButton(onClick = onOpenAndroidVpn, modifier = Modifier.weight(1f)) {
-                    Text("Android VPN", color = Color.White, fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = {
+                        confTextInput = BuiltInVpnManager.getCountryConfig(context, selectedCountry)
+                        showConfDialog = true
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Edit .conf", color = Color.White, fontSize = 12.sp)
                 }
             }
         }
@@ -1236,5 +1388,45 @@ fun NetworkSubScreen(
                 }
             }
         }
+    }
+
+    if (showConfDialog) {
+        AlertDialog(
+            onDismissRequest = { showConfDialog = false },
+            title = { Text("Konfigurasi WireGuard ($selectedCountry)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tempel isi file .conf WireGuard atau pilih file dari penyimpanan HP:", fontSize = 12.sp)
+                    OutlinedButton(onClick = {
+                        showConfDialog = false
+                        confFilePickerLauncher.launch("*/*")
+                    }) {
+                        Text("Pilih File .conf dari HP")
+                    }
+                    OutlinedTextField(
+                        value = confTextInput,
+                        onValueChange = { confTextInput = it },
+                        placeholder = { Text("[Interface]
+PrivateKey = ...
+[Peer]
+PublicKey = ...") },
+                        modifier = Modifier.fillMaxWidth().height(160.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (confTextInput.isNotBlank()) {
+                        BuiltInVpnManager.saveCountryConfig(context, selectedCountry, confTextInput)
+                        configVersion++
+                        vpnStatusMsg = "Profil $selectedCountry disimpan. Ketuk Connect VPN sekarang."
+                    }
+                    showConfDialog = false
+                }) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfDialog = false }) { Text("Batal") }
+            }
+        )
     }
 }
