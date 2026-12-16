@@ -15,13 +15,11 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
       - uses: android-actions/setup-android@v3
-      - name: Accept Android SDK Licenses
-        run: yes | sdkmanager --licenses || true
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-      - name: Compile APK
-        run: gradle assembleDebug --stacktrace
+      - name: Setup Gradle & Compile APK
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          gradle wrapper --gradle-version 8.7 --no-daemon
+          ./gradlew assembleDebug --no-daemon
       - name: Upload GhostDeck APK
         uses: actions/upload-artifact@v4
         with:
