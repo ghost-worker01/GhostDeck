@@ -1233,7 +1233,7 @@ fun NetworkSubScreen(
                 Column {
                     Text("Built-in Country VPN", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(
-                        text = if (vpnConnectedTo != null) "● Connected: $vpnConnectedTo" else "○ VPN Disconnected",
+                        text = if (vpnConnectedTo != null) "● Connected: $vpnConnectedTo (${BuiltInVpnManager.connectedServerInfo ?: ""})" else "○ VPN Disconnected",
                         color = if (vpnConnectedTo != null) Color(0xFF4ADE80) else Color(0xFFFBBF24),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -1295,7 +1295,7 @@ fun NetworkSubScreen(
                 Button(
                     onClick = {
                         scope.launch {
-                            BuiltInVpnManager.disconnect()
+                            BuiltInVpnManager.disconnect(context)
                             vpnConnectedTo = null
                             vpnStatusMsg = "VPN Diputuskan"
                             onCheckIp()
