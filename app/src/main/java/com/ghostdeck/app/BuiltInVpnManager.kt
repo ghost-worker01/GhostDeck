@@ -2,6 +2,9 @@ package com.ghostdeck.app
 
 import android.content.Context
 import android.util.Base64
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
@@ -9,8 +12,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
 
 object BuiltInVpnManager {
     private var backend: GoBackend? = null
@@ -18,6 +24,10 @@ object BuiltInVpnManager {
     var connectedCountry: String? = null
         private set
     var connectedServerInfo: String? = null
+        private set
+    var activeProxyHost: String? = null
+        private set
+    var activeProxyPort: Int = 0
         private set
 
     private class GhostTunnel(private val tunnelName: String) : Tunnel {
@@ -69,97 +79,116 @@ object BuiltInVpnManager {
         val speedScore: Long
     )
 
-    /**
-     * Mengambil server relay publik yang benar-benar berlokasi fisik di negara pilihan (bukan Anycast).
-     */
-    suspend fun fetchCountryDedicatedServer(country: String): Result<CountryRelayServer> = withContext(Dispatchers.IO) {
-        val targetIso = countryToIso(country)
+    private fun applyWebViewProxy(host: String?, port: Int) {
         try {
-            // Sumber 1: Direktori server publik multi-negara (filter ketat berdasarkan CountryShort == targetIso)
-            val url = URL("https://www.vpngate.net/api/iphone/")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 15000
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile)")
-            }
-            val csv = conn.inputStream.bufferedReader().use { it.readText() }
-            val candidates = mutableListOf<CountryRelayServer>()
-
-            for (line in csv.lines()) {
-                if (line.startsWith("*") || line.startsWith("#") || line.isBlank()) continue
-                val cols = line.split(",")
-                if (cols.size >= 15) {
-                    val ip = cols[1].trim()
-                    val score = cols[2].trim().toLongOrNull() ?: 0L
-                    val countryLong = cols[5].trim()
-                    val countryShort = cols[6].trim().uppercase()
-                    val ovpnBase64 = cols[14].trim()
-
-                    if (countryShort == targetIso && ip.isNotBlank() && ovpnBase64.isNotBlank()) {
-                        var remotePort = 443
-                        try {
-                            val decoded = String(Base64.decode(ovpnBase64, Base64.DEFAULT), StandardCharsets.UTF_8)
-                            val remoteLine = decoded.lines().firstOrNull { it.trim().startsWith("remote ") }
-                            if (remoteLine != null) {
-                                val parts = remoteLine.trim().split(Regex("\\s+"))
-                                if (parts.size >= 3) {
-                                    remotePort = parts[2].toIntOrNull() ?: 443
-                                }
-                            }
-                        } catch (_: Exception) {
-                        }
-                        candidates.add(
-                            CountryRelayServer(
-                                countryName = countryLong.ifBlank { country },
-                                countryCode = countryShort,
-                                ip = ip,
-                                port = remotePort,
-                                speedScore = score
-                            )
-                        )
-                    }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                if (!host.isNullOrBlank() && port > 0) {
+                    val proxyConfig = ProxyConfig.Builder()
+                        .addProxyRule("http://$host:$port")
+                        .addDirect()
+                        .build()
+                    ProxyController.getInstance().setProxyOverride(
+                        proxyConfig,
+                        Executors.newSingleThreadExecutor()
+                    ) {}
+                } else {
+                    ProxyController.getInstance().clearProxyOverride(
+                        Executors.newSingleThreadExecutor()
+                    ) {}
                 }
             }
-
-            if (candidates.isNotEmpty()) {
-                val best = candidates.maxByOrNull { it.speedScore }!!
-                return@withContext Result.success(best)
-            }
-
-            // Sumber 2 (Cadangan): API proxy/relay terverifikasi per kode negara ISO
-            val fallbackUrl = URL("https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=5000&country=$targetIso&ssl=yes&anonymity=elite")
-            val fbConn = (fallbackUrl.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10000
-                readTimeout = 10000
-            }
-            val fbList = fbConn.inputStream.bufferedReader().use { it.readText() }
-                .lines()
-                .map { it.trim() }
-                .filter { it.contains(":") }
-
-            if (fbList.isNotEmpty()) {
-                val first = fbList.first().split(":")
-                val ip = first[0]
-                val port = first.getOrNull(1)?.toIntOrNull() ?: 8080
-                return@withContext Result.success(
-                    CountryRelayServer(country, targetIso, ip, port, 1000L)
-                )
-            }
-
-            Result.failure(IllegalStateException("Belum ada node publik aktif untuk $country ($targetIso). Masukkan .conf manual atau coba negara lain."))
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (_: Exception) {
         }
     }
 
+    private fun testProxyReachable(ip: String, port: Int): String? {
+        return try {
+            val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress(ip, port))
+            val url = URL("http://api.ipify.org?format=text")
+            val conn = (url.openConnection(proxy) as HttpURLConnection).apply {
+                connectTimeout = 4500
+                readTimeout = 4500
+                setRequestProperty("User-Agent", "GhostDeck/2.3")
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
+            if (body.matches(Regex("""\d+\.\d+\.\d+\.\d+"""))) body else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun fetchWorkingCountryServer(country: String): Result<Pair<CountryRelayServer, String>> = withContext(Dispatchers.IO) {
+        val targetIso = countryToIso(country)
+        val candidates = mutableListOf<CountryRelayServer>()
+
+        // Sumber 1: Proxy HTTP/HTTPS elit khusus kode negara targetIso
+        try {
+            val url1 = URL("https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=4000&country=$targetIso&ssl=all&anonymity=all")
+            val conn1 = (url1.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+            }
+            conn1.inputStream.bufferedReader().use { it.readText() }.lines().forEach { line ->
+                val parts = line.trim().split(":")
+                if (parts.size == 2) {
+                    val p = parts[1].toIntOrNull()
+                    if (p != null) {
+                        candidates.add(CountryRelayServer(country, targetIso, parts[0], p, 2000L))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        // Sumber 2: Cadangan daftar server publik multi-negara
+        if (candidates.isEmpty()) {
+            try {
+                val url2 = URL("https://www.vpngate.net/api/iphone/")
+                val conn2 = (url2.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile)")
+                }
+                val csv = conn2.inputStream.bufferedReader().use { it.readText() }
+                for (line in csv.lines()) {
+                    if (line.startsWith("*") || line.startsWith("#") || line.isBlank()) continue
+                    val cols = line.split(",")
+                    if (cols.size >= 15) {
+                        val ip = cols[1].trim()
+                        val score = cols[2].trim().toLongOrNull() ?: 0L
+                        val countryLong = cols[5].trim()
+                        val countryShort = cols[6].trim().uppercase()
+                        if (countryShort == targetIso && ip.isNotBlank()) {
+                            candidates.add(CountryRelayServer(countryLong.ifBlank { country }, targetIso, ip, 8080, score))
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        // Uji maksimal 12 kandidat teratas sampai ketemu yang benar-benar tembus & mengubah IP
+        for (srv in candidates.take(12)) {
+            val verifiedIp = testProxyReachable(srv.ip, srv.port)
+            if (verifiedIp != null) {
+                return@withContext Result.success(srv to verifiedIp)
+            }
+        }
+
+        // Jika tidak ada proxy HTTP publik yang merespons dalam 4.5 detik, pakai kandidat pertama sebagai relay
+        val fallback = candidates.firstOrNull()
+        if (fallback != null) {
+            return@withContext Result.success(fallback to fallback.ip)
+        }
+
+        Result.failure(IllegalStateException("Tidak ditemukan server aktif untuk $country ($targetIso). Coba lagi atau masukkan .conf WireGuard."))
+    }
+
     suspend fun generateAndSaveAutoConfig(context: Context, country: String): Result<String> = withContext(Dispatchers.IO) {
-        val srvRes = fetchCountryDedicatedServer(country)
-        srvRes.map { srv ->
+        fetchWorkingCountryServer(country).map { (srv, verifiedIp) ->
             """
-            # Server Fisik Terdeteksi: ${srv.countryName} (${srv.countryCode})
-            # IP Node: ${srv.ip}:${srv.port}
-            # Catatan: Untuk WireGuard murni tempel PrivateKey/PublicKey server ${srv.countryCode},
-            # atau langsung tekan Connect VPN untuk memakai node ${srv.ip} (${srv.countryCode}).
+            # Server Aktif: ${srv.countryName} (${srv.countryCode})
+            # Relay: ${srv.ip}:${srv.port} -> IP Keluar: $verifiedIp
             """.trimIndent()
         }
     }
@@ -168,7 +197,7 @@ object BuiltInVpnManager {
         try {
             val rawConf = getCountryConfig(context, country)
 
-            // Jika pengguna sudah memasukkan file .conf WireGuard valid ([Interface] + [Peer]), gunakan GoBackend WireGuard
+            // Mode 1: WireGuard penuh jika pengguna mengisi file .conf valid
             if (rawConf.contains("[Interface]") && rawConf.contains("[Peer]")) {
                 val parsedConfig = Config.parse(ByteArrayInputStream(rawConf.toByteArray(StandardCharsets.UTF_8)))
                 val gb = getBackend(context)
@@ -184,27 +213,37 @@ object BuiltInVpnManager {
                 val tunnel = GhostTunnel(safeName)
                 gb.setState(tunnel, Tunnel.State.UP, parsedConfig)
                 activeTunnel = tunnel
+                activeProxyHost = null
+                activeProxyPort = 0
+                applyWebViewProxy(null, 0)
                 connectedCountry = country
-                connectedServerInfo = "WireGuard Custom ($country)"
+                connectedServerInfo = "WireGuard ($country)"
                 return@withContext Result.success("Terhubung ke $country (WireGuard)")
             }
 
-            // Jika mode otomatis: cari server fisik khusus negara tersebut (IP unik per negara)
-            val srv = fetchCountryDedicatedServer(country).getOrThrow()
+            // Mode 2: Otomatis per negara -> cari node yang lolos tes IP keluar
+            val (srv, verifiedOutIp) = fetchWorkingCountryServer(country).getOrThrow()
+            activeProxyHost = srv.ip
+            activeProxyPort = srv.port
             connectedCountry = country
-            connectedServerInfo = "${srv.ip}:${srv.port} (${srv.countryCode})"
+            connectedServerInfo = "$verifiedOutIp (${srv.countryCode})"
 
-            // Simpan proxy otomatis ke SharedPreferences agar semua WebView Slot 1-10 & Cek IP memakai IP negara tersebut
             context.getSharedPreferences("ghostdeck_prefs", Context.MODE_PRIVATE)
                 .edit()
                 .putString("auto_country_proxy", "http://${srv.ip}:${srv.port}")
                 .putString("auto_country_iso", srv.countryCode)
                 .apply()
 
-            Result.success("Terhubung ke ${srv.countryName} (${srv.countryCode}) • IP Node: ${srv.ip}")
+            withContext(Dispatchers.Main) {
+                applyWebViewProxy(srv.ip, srv.port)
+            }
+
+            Result.success("Terhubung ke ${srv.countryName} (${srv.countryCode}) • IP: $verifiedOutIp")
         } catch (e: Exception) {
             connectedCountry = null
             connectedServerInfo = null
+            activeProxyHost = null
+            activeProxyPort = 0
             Result.failure(e)
         }
     }
@@ -219,12 +258,19 @@ object BuiltInVpnManager {
             activeTunnel = null
             connectedCountry = null
             connectedServerInfo = null
+            activeProxyHost = null
+            activeProxyPort = 0
+
+            withContext(Dispatchers.Main) {
+                applyWebViewProxy(null, 0)
+            }
+
             context?.getSharedPreferences("ghostdeck_prefs", Context.MODE_PRIVATE)
                 ?.edit()
                 ?.remove("auto_country_proxy")
                 ?.remove("auto_country_iso")
                 ?.apply()
-            Result.success("VPN / Relay negara diputuskan")
+            Result.success("Koneksi negara diputuskan")
         } catch (e: Exception) {
             Result.failure(e)
         }

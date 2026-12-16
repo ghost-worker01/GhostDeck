@@ -1241,7 +1241,7 @@ fun NetworkSubScreen(
                     Text("IP: $currentIp", color = Color(0xFF60A5FA), fontSize = 13.sp)
                 }
                 OutlinedButton(onClick = { confFilePickerLauncher.launch("*/*") }) {
-                    Text("Import .conf", color = Color.White, fontSize = 11.sp)
+                    Text("Import .conf", color = Color.White, fontSize = 11.sp, maxLines = 1, softWrap = false)
                 }
             }
 
