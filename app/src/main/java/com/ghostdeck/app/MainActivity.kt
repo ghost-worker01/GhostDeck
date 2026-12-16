@@ -2,6 +2,7 @@ package com.ghostdeck.app
 
 import android.os.Bundle
 import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -33,6 +34,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            try {
+                WebView.setDataDirectorySuffix("ghostdeck_main")
+            } catch (_: Exception) {
+            }
+        }
         setContent {
             GhostDeckApp()
         }
@@ -61,22 +68,33 @@ fun GhostDeckApp() {
 
     if (activeSlot != null) {
         BackHandler { activeSlot = null }
-        Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0D1128))) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF0D1128))
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("GHOSTDECK • ${activeSlot!!.name}", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(
+                    "GHOSTDECK • ${activeSlot!!.name}",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
                 TextButton(onClick = { activeSlot = null }) {
                     Text("Minimize to RAM", color = Color(0xFFCE93D8))
                 }
             }
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebViewPoolManager.getOrCreateWebView(ctx, activeSlot!!).apply {
-                        (parent as? ViewGroup)?.removeView(this)
+                factory = {
+                    WebViewPoolManager.getOrCreateWebView(context, activeSlot!!).also { wv ->
+                        (wv.parent as? ViewGroup)?.removeView(wv)
+                        warmCount = WebViewPoolManager.getWarmCount()
                     }
                 }
             )
@@ -84,88 +102,82 @@ fun GhostDeckApp() {
         return
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    val nextId = (accounts.size + 1).toString()
-                    accounts = accounts + AccountSlot(nextId, "Account $nextId", "https://httpbin.org/ip")
-                },
-                containerColor = Color.White,
-                contentColor = Color.Black,
-                shape = CircleShape
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(auroraBrush)
+            .padding(16.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Account")
-            }
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(auroraBrush)
-                .padding(padding)
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Shield, contentDescription = null, tint = Color.White)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("GHOSTDECK", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("ALL YOUR ACCOUNTS, ONE PLACE", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                Text(
+                    text = "GHOSTDECK",
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                IconButton(onClick = { showProxyDialog = true }) {
+                    Icon(Icons.Default.Shield, contentDescription = "Proxy", tint = Color.White)
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassStatCard("${accounts.size}/10", "Accounts", Modifier.weight(1f))
-                GlassStatCard("$warmCount RAM", "Warm Tabs", Modifier.weight(1f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 GlassStatCard(
-                    if (proxyText.isBlank()) "DIRECT" else "PROXY",
-                    "Jaringan",
-                    Modifier.weight(1f).clickable { showProxyDialog = true }
+                    title = "$warmCount Warm RAM",
+                    subtitle = "Active WebView Pool",
+                    modifier = Modifier.weight(1f)
+                )
+                GlassStatCard(
+                    title = if (proxyText.isBlank()) "Direct / VPN" else "Proxy Active",
+                    subtitle = if (proxyText.isBlank()) "WireGuard Ready" else proxyText,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
-            Spacer(Modifier.height(20.dp))
-            Text("GHOST ACCOUNT LIST", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 items(accounts) { slot ->
                     Surface(
                         color = Color.White.copy(alpha = 0.08f),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            WebViewPoolManager.getOrCreateWebView(context, slot)
-                            warmCount = WebViewPoolManager.getWarmCount()
-                            activeSlot = slot
-                        }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { activeSlot = slot }
                     ) {
                         Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Box(
-                                modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("G", color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(slot.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                                Text("• Tap to launch isolated session", color = Color(0xFF80CBC4), fontSize = 12.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF9C27B0)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(slot.id, color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(slot.name, color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text(slot.url, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+                                }
                             }
                             IconButton(onClick = {
                                 WebViewPoolManager.closeWarmTab(slot.id)
@@ -176,6 +188,19 @@ fun GhostDeckApp() {
                         }
                     }
                 }
+            }
+
+            Button(
+                onClick = {
+                    val nextId = (accounts.size + 1).toString()
+                    accounts = accounts + AccountSlot(nextId, "Account $nextId", "https://httpbin.org/ip")
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9C27B0))
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Add Account Slot")
             }
         }
     }

@@ -1,6 +1,5 @@
 package com.ghostdeck.app
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -12,35 +11,27 @@ import androidx.webkit.WebViewFeature
 data class AccountSlot(
     val id: String,
     val name: String,
-    val url: String = "https://httpbin.org/ip"
+    val url: String
 )
 
 object WebViewPoolManager {
     private val warmTabs = mutableMapOf<String, WebView>()
-    private var activeSuffix: String? = null
 
-    fun applyGlobalProxy(proxyUrl: String, onDone: () -> Unit = {}) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return
-        if (proxyUrl.isBlank()) {
-            ProxyController.getInstance().clearProxyOverride({ it.run() }, onDone)
-            return
+    fun applyGlobalProxy(proxyUrl: String) {
+        if (proxyUrl.isBlank()) return
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                val proxyConfig = ProxyConfig.Builder()
+                    .addProxyRule(proxyUrl.trim())
+                    .addDirect()
+                    .build()
+                ProxyController.getInstance().setProxyOverride(proxyConfig, { it.run() }, {})
+            }
+        } catch (_: Exception) {
         }
-        val config = ProxyConfig.Builder()
-            .addProxyRule(proxyUrl)
-            .addDirect()
-            .build()
-        ProxyController.getInstance().setProxyOverride(config, { it.run() }, onDone)
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     fun getOrCreateWebView(context: Context, slot: AccountSlot): WebView {
-        if (activeSuffix == null) {
-            try {
-                WebView.setDataDirectorySuffix("ghost_session_${slot.id}")
-                activeSuffix = slot.id
-            } catch (_: Exception) { }
-        }
-
         return warmTabs.getOrPut(slot.id) {
             WebView(context).apply {
                 settings.javaScriptEnabled = true
