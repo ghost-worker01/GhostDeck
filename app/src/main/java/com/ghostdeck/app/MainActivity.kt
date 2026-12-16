@@ -1153,6 +1153,7 @@ fun NetworkSubScreen(
     var vpnConnectedTo by remember { mutableStateOf(BuiltInVpnManager.connectedCountry) }
     var vpnStatusMsg by remember { mutableStateOf<String?>(null) }
     var isConnecting by remember { mutableStateOf(false) }
+    var isGeneratingAuto by remember { mutableStateOf(false) }
     var showConfDialog by remember { mutableStateOf(false) }
     var confTextInput by remember { mutableStateOf("") }
     var configVersion by remember { mutableIntStateOf(0) }
@@ -1167,15 +1168,16 @@ fun NetworkSubScreen(
         isConnecting = true
         vpnStatusMsg = "Menghubungkan ke $selectedCountry..."
         scope.launch {
-            val res = BuiltInVpnManager.connectCountry(context, selectedCountry)
+            val res = BuiltInVpnManager.connectCountry(context, selectedCountry, autoProvisionIfEmpty = true)
             isConnecting = false
             res.onSuccess {
+                configVersion++
                 vpnConnectedTo = selectedCountry
                 vpnStatusMsg = "VPN Internal Aktif: $selectedCountry"
                 onCheckIp()
             }.onFailure { err ->
                 vpnConnectedTo = null
-                vpnStatusMsg = "Gagal: ${err.localizedMessage ?: "Periksa file .conf"}"
+                vpnStatusMsg = "Gagal: ${err.localizedMessage ?: "Periksa koneksi / profil .conf"}"
             }
         }
     }
@@ -1310,16 +1312,11 @@ fun NetworkSubScreen(
             } else {
                 Button(
                     onClick = {
-                        if (!hasSelectedConf) {
-                            confTextInput = BuiltInVpnManager.getCountryConfig(context, selectedCountry)
-                            showConfDialog = true
+                        val prepIntent = VpnService.prepare(context)
+                        if (prepIntent != null) {
+                            vpnPermissionLauncher.launch(prepIntent)
                         } else {
-                            val prepIntent = VpnService.prepare(context)
-                            if (prepIntent != null) {
-                                vpnPermissionLauncher.launch(prepIntent)
-                            } else {
-                                startBuiltInConnect()
-                            }
+                            startBuiltInConnect()
                         }
                     },
                     enabled = !isConnecting,
@@ -1329,7 +1326,7 @@ fun NetworkSubScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CountryFlagIcon(country = selectedCountry)
                         Text(
-                            text = if (isConnecting) "Connecting..." else if (hasSelectedConf) "Connect VPN • $selectedCountry" else "Setup .conf • $selectedCountry",
+                            text = if (isConnecting) "Connecting..." else if (hasSelectedConf) "Connect VPN • $selectedCountry" else "Auto-Connect VPN • $selectedCountry",
                             color = Color(0xFF1A1836),
                             fontWeight = FontWeight.Bold
                         )
@@ -1349,7 +1346,7 @@ fun NetworkSubScreen(
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Edit .conf", color = Color.White, fontSize = 12.sp)
+                    Text("Setup / Edit .conf", color = Color.White, fontSize = 12.sp)
                 }
             }
         }
@@ -1391,18 +1388,48 @@ fun NetworkSubScreen(
             title = { Text("Konfigurasi WireGuard ($selectedCountry)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Tempel isi file .conf WireGuard atau pilih file dari penyimpanan HP:", fontSize = 12.sp)
-                    OutlinedButton(onClick = {
-                        showConfDialog = false
-                        confFilePickerLauncher.launch("*/*")
-                    }) {
-                        Text("Pilih File .conf dari HP")
+                    Text("Pilih 1 dari 3 cara konfigurasi untuk $selectedCountry:", fontSize = 12.sp)
+
+                    // Opsi 1: Otomatis
+                    Button(
+                        onClick = {
+                            isGeneratingAuto = true
+                            scope.launch {
+                                val res = BuiltInVpnManager.generateAndSaveAutoConfig(context, selectedCountry)
+                                isGeneratingAuto = false
+                                res.onSuccess { generated ->
+                                    confTextInput = generated
+                                    configVersion++
+                                    vpnStatusMsg = "Profil otomatis $selectedCountry berhasil dibuat!"
+                                }.onFailure { err ->
+                                    vpnStatusMsg = "Auto-generate gagal: ${err.localizedMessage}"
+                                }
+                            }
+                        },
+                        enabled = !isGeneratingAuto,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (isGeneratingAuto) "Membuat Profil Otomatis..." else "1. Auto-Generate .conf (Otomatis)")
                     }
+
+                    // Opsi 2: Pilih File dari HP
+                    OutlinedButton(
+                        onClick = {
+                            showConfDialog = false
+                            confFilePickerLauncher.launch("*/*")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("2. Pilih File .conf dari HP")
+                    }
+
+                    // Opsi 3: Tempel Manual
+                    Text("3. Atau tempel isi .conf manual:", fontSize = 11.sp)
                     OutlinedTextField(
                         value = confTextInput,
                         onValueChange = { confTextInput = it },
                         placeholder = { Text("[Interface]\nPrivateKey = ...\n[Peer]\nPublicKey = ...") },
-                        modifier = Modifier.fillMaxWidth().height(160.dp)
+                        modifier = Modifier.fillMaxWidth().height(145.dp)
                     )
                 }
             },
