@@ -1,25 +1,23 @@
 package com.ghostdeck.app
 
-import android.content.Context
+import android.content.Intent
 import android.os.Bundle
-import android.view.ViewGroup
-import android.webkit.WebView
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,228 +29,351 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            try {
-                WebView.setDataDirectorySuffix("ghostdeck_main")
-            } catch (_: Exception) {
-            }
-        }
         setContent {
-            GhostDeckApp()
+            GhostDeckFullWorkspace()
         }
-    }
-}
-
-fun saveSlots(context: Context, list: List<AccountSlot>) {
-    val arr = JSONArray()
-    list.forEach {
-        val obj = JSONObject()
-        obj.put("id", it.id)
-        obj.put("name", it.name)
-        obj.put("url", it.url)
-        arr.put(obj)
-    }
-    context.getSharedPreferences("ghostdeck_prefs", Context.MODE_PRIVATE)
-        .edit().putString("slots", arr.toString()).apply()
-}
-
-fun loadSlots(context: Context): List<AccountSlot> {
-    val raw = context.getSharedPreferences("ghostdeck_prefs", Context.MODE_PRIVATE)
-        .getString("slots", null) ?: return listOf(
-        AccountSlot("1", "Account 1", "https://httpbin.org/ip"),
-        AccountSlot("2", "Account 2", "https://httpbin.org/ip")
-    )
-    return try {
-        val arr = JSONArray(raw)
-        (0 until arr.length()).map { i ->
-            val obj = arr.getJSONObject(i)
-            AccountSlot(obj.getString("id"), obj.getString("name"), obj.getString("url"))
-        }
-    } catch (_: Exception) {
-        listOf(AccountSlot("1", "Account 1", "https://httpbin.org/ip"))
     }
 }
 
 @Composable
-fun GhostDeckApp() {
+fun GhostDeckFullWorkspace() {
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("ghostdeck_aurora_prefs", android.content.Context.MODE_PRIVATE) }
+    val scope = rememberCoroutineScope()
+
+    var selectedTab by remember { mutableIntStateOf(0) } // 0=Accounts, 1=Meeting, 2=Monitor, 3=Sessions, 4=Setting
+    var showNetworkScreen by remember { mutableStateOf(false) }
+
     var accounts by remember { mutableStateOf(loadSlots(context)) }
-    var activeSlot by remember { mutableStateOf<AccountSlot?>(null) }
-    var warmCount by remember { mutableIntStateOf(WebViewPoolManager.getWarmCount()) }
-    var proxyText by remember { mutableStateOf("") }
-    var showProxyDialog by remember { mutableStateOf(false) }
+    var aliveProcesses by remember { mutableStateOf(getAliveSlotProcesses(context)) }
+    var isGridView by remember { mutableStateOf(false) }
+
+    var globalProxy by remember { mutableStateOf(prefs.getString("global_proxy", "") ?: "") }
+    var selectedCountry by remember { mutableStateOf(prefs.getString("vpn_country", "Singapore") ?: "Singapore") }
+    var currentIp by remember { mutableStateOf("Ketuk Check IP") }
+    var isIndonesian by remember { mutableStateOf(prefs.getBoolean("lang_id", true)) }
+    var keepAlive by remember { mutableStateOf(prefs.getBoolean("keep_alive", true)) }
+    var notifEnabled by remember { mutableStateOf(prefs.getBoolean("notif_on", true)) }
+    var themeIndex by remember { mutableIntStateOf(prefs.getInt("theme_idx", 0)) }
+
+    var messages by remember { mutableStateOf(loadMessages(context)) }
+    var categories by remember { mutableStateOf(listOf("All", "General", "Bounty", "Coding")) }
+    var selectedCategory by remember { mutableStateOf("All") }
+
     var editingSlot by remember { mutableStateOf<AccountSlot?>(null) }
     var isAddingNew by remember { mutableStateOf(false) }
     var inputName by remember { mutableStateOf("") }
     var inputUrl by remember { mutableStateOf("") }
+    var inputProxy by remember { mutableStateOf("") }
+    var statusBanner by remember { mutableStateOf<String?>(null) }
 
-    val auroraBrush = Brush.verticalGradient(
-        colors = listOf(Color(0xFF7B1FA2), Color(0xFF311B92), Color(0xFF0D1128))
-    )
-
-    if (activeSlot != null) {
-        BackHandler { activeSlot = null }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF0D1128))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    "GHOSTDECK • ${activeSlot!!.name}",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-                TextButton(onClick = { activeSlot = null }) {
-                    Text("Minimize to RAM", color = Color(0xFFCE93D8))
-                }
-            }
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = {
-                    WebViewPoolManager.getOrCreateWebView(context, activeSlot!!).also { wv ->
-                        (wv.parent as? ViewGroup)?.removeView(wv)
-                        warmCount = WebViewPoolManager.getWarmCount()
-                    }
-                }
-            )
+    // Sinkronisasi status proses RAM setiap 2 detik
+    LaunchedEffect(Unit) {
+        while (true) {
+            aliveProcesses = getAliveSlotProcesses(context)
+            delay(2000L)
         }
-        return
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(auroraBrush)
-            .padding(16.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "GHOSTDECK",
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold
+    // 4 Tema Warna Aurora Glass Workspace
+    val themes = listOf(
+        Pair("Aurora Magenta", Brush.verticalGradient(listOf(Color(0xFF8E24AA), Color(0xFF3C1642), Color(0xFF0E122B)))),
+        Pair("Midnight Sapphire", Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFF1E2952), Color(0xFF0A0F24)))),
+        Pair("Emerald Nebula", Brush.verticalGradient(listOf(Color(0xFF00695C), Color(0xFF12344D), Color(0xFF090D1E)))),
+        Pair("Crimson Eclipse", Brush.verticalGradient(listOf(Color(0xFF880E4F), Color(0xFF381038), Color(0xFF120B24))))
+    )
+    val activeTheme = themes[themeIndex % themes.size]
+
+    fun launchIsolatedSlot(slot: AccountSlot, injectPrompt: String = "") {
+        val updated = accounts.map {
+            if (it.id == slot.id) {
+                it.copy(
+                    lastOpened = nowDateTime(),
+                    openCount = it.openCount + 1,
+                    signedIn = true
                 )
-                IconButton(onClick = { showProxyDialog = true }) {
-                    Icon(Icons.Default.Shield, contentDescription = "Proxy", tint = Color.White)
+            } else it
+        }
+        accounts = updated
+        saveSlots(context, updated)
+
+        val slotNum = slot.id.toIntOrNull()?.coerceIn(1, 10) ?: 1
+        val targetCls = when (slotNum) {
+            1 -> SlotActivity1::class.java
+            2 -> SlotActivity2::class.java
+            3 -> SlotActivity3::class.java
+            4 -> SlotActivity4::class.java
+            5 -> SlotActivity5::class.java
+            6 -> SlotActivity6::class.java
+            7 -> SlotActivity7::class.java
+            8 -> SlotActivity8::class.java
+            9 -> SlotActivity9::class.java
+            else -> SlotActivity10::class.java
+        }
+        val intent = Intent(context, targetCls).apply {
+            putExtra("SLOT_NAME", slot.name)
+            putExtra("SLOT_URL", slot.url)
+            putExtra("SLOT_PROXY", slot.proxyOverride.ifBlank { globalProxy })
+            putExtra("INJECT_PROMPT", injectPrompt)
+        }
+        context.startActivity(intent)
+    }
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        floatingActionButton = {
+            if (selectedTab == 0 && !showNetworkScreen && accounts.size < 10) {
+                FloatingActionButton(
+                    onClick = {
+                        val usedIds = accounts.mapNotNull { it.id.toIntOrNull() }.toSet()
+                        val nextId = ((1..10).firstOrNull { it !in usedIds } ?: (accounts.size + 1)).toString()
+                        editingSlot = AccountSlot(nextId, "Akun $nextId", "https://muse.ai")
+                        isAddingNew = true
+                        inputName = "Akun $nextId"
+                        inputUrl = "https://muse.ai"
+                        inputProxy = ""
+                    },
+                    containerColor = Color.White,
+                    contentColor = Color(0xFF1A1836),
+                    shape = CircleShape
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Tambah Akun")
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+        },
+        bottomBar = {
+            Surface(
+                color = Color(0xFF161530).copy(alpha = 0.96f),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
             ) {
-                GlassStatCard(
-                    title = "$warmCount Warm RAM",
-                    subtitle = "Active WebView Pool",
-                    modifier = Modifier.weight(1f)
-                )
-                GlassStatCard(
-                    title = if (proxyText.isBlank()) "Direct / VPN" else "Proxy Active",
-                    subtitle = if (proxyText.isBlank()) "Tap to set proxy" else proxyText,
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .clickable { showProxyDialog = true }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(accounts) { slot ->
-                    Surface(
-                        color = Color.White.copy(alpha = 0.08f),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { activeSlot = slot }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val navItems = listOf(
+                        Triple("Accounts", Icons.Default.Person, 0),
+                        Triple("Meeting", Icons.Default.ChatBubbleOutline, 1),
+                        Triple("Monitor", Icons.Default.DesktopWindows, 2),
+                        Triple("Sessions", Icons.Default.Schedule, 3),
+                        Triple("Setting", Icons.Default.Settings, 4)
+                    )
+                    navItems.forEach { (label, icon, idx) ->
+                        val active = selectedTab == idx
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (active) Color.White else Color.Transparent)
+                                .clickable {
+                                    selectedTab = idx
+                                    showNetworkScreen = false
+                                    aliveProcesses = getAliveSlotProcesses(context)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF9C27B0)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(slot.id, color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(slot.name, color = Color.White, fontWeight = FontWeight.Bold)
-                                    Text(slot.url, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1)
-                                }
-                            }
-                            Row {
-                                IconButton(onClick = {
-                                    editingSlot = slot
-                                    isAddingNew = false
-                                    inputName = slot.name
-                                    inputUrl = slot.url
-                                }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit Slot", tint = Color.White.copy(alpha = 0.8f))
-                                }
-                                IconButton(onClick = {
-                                    WebViewPoolManager.closeWarmTab(slot.id)
-                                    warmCount = WebViewPoolManager.getWarmCount()
-                                    val updated = accounts.filter { it.id != slot.id }
-                                    accounts = updated
-                                    saveSlots(context, updated)
-                                }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Delete Slot", tint = Color.White.copy(alpha = 0.7f))
+                            Box {
+                                Icon(
+                                    icon,
+                                    contentDescription = label,
+                                    tint = if (active) Color(0xFF1A1836) else Color.White.copy(alpha = 0.75f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                if (idx == 3 && aliveProcesses.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 6.dp, y = (-4).dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFE91E63)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("${aliveProcesses.size}", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
+                            Text(
+                                label,
+                                color = if (active) Color(0xFF1A1836) else Color.White.copy(alpha = 0.75f),
+                                fontSize = 10.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                            )
                         }
                     }
                 }
             }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(activeTheme.second)
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            if (showNetworkScreen) {
+                NetworkSubScreen(
+                    selectedCountry = selectedCountry,
+                    onSelectCountry = {
+                        selectedCountry = it
+                        prefs.edit().putString("vpn_country", it).apply()
+                    },
+                    currentIp = currentIp,
+                    onCheckIp = {
+                        currentIp = "Mengecek IP..."
+                        scope.launch { currentIp = fetchPublicIp(globalProxy) }
+                    },
+                    onOpenAndroidVpn = { openVpnSettings(context) },
+                    globalProxy = globalProxy,
+                    onSaveGlobalProxy = {
+                        globalProxy = it
+                        prefs.edit().putString("global_proxy", it).apply()
+                        killAllSlotProcesses(context)
+                        aliveProcesses = emptyMap()
+                        statusBanner = if (it.isBlank()) "Proxy global dimatikan" else "Proxy global aktif: $it"
+                    },
+                    onBack = { showNetworkScreen = false }
+                )
+            } else {
+                when (selectedTab) {
+                    0 -> AccountsTabScreen(
+                        accounts = accounts,
+                        aliveProcesses = aliveProcesses,
+                        globalProxy = globalProxy,
+                        isGridView = isGridView,
+                        onToggleGrid = { isGridView = !isGridView },
+                        onOpenNetwork = { showNetworkScreen = true },
+                        onOpenSlot = { launchIsolatedSlot(it) },
+                        onEditSlot = { slot ->
+                            editingSlot = slot
+                            isAddingNew = false
+                            inputName = slot.name
+                            inputUrl = slot.url
+                            inputProxy = slot.proxyOverride
+                        },
+                        onDeleteSlot = { slot ->
+                            slot.id.toIntOrNull()?.let { killSlotProcess(context, it) }
+                            aliveProcesses = getAliveSlotProcesses(context)
+                            val updated = accounts.filter { it.id != slot.id }
+                            accounts = updated
+                            saveSlots(context, updated)
+                        }
+                    )
 
-            Button(
-                onClick = {
-                    val nextId = ((accounts.maxOfOrNull { it.id.toIntOrNull() ?: 0 } ?: 0) + 1).toString()
-                    editingSlot = AccountSlot(nextId, "Account $nextId", "https://muse.ai")
-                    isAddingNew = true
-                    inputName = "Account $nextId"
-                    inputUrl = "https://muse.ai"
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9C27B0))
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Add Account Slot")
+                    1 -> MeetingTabScreen(
+                        accounts = accounts,
+                        messages = messages,
+                        categories = categories,
+                        selectedCategory = selectedCategory,
+                        onSelectCategory = { selectedCategory = it },
+                        onAddCategory = { newCat ->
+                            if (newCat.isNotBlank() && newCat !in categories) {
+                                categories = categories + newCat.trim()
+                            }
+                        },
+                        onSendMessage = { sender, targets, text ->
+                            val msg = MeetingMessage(
+                                id = System.currentTimeMillis().toString(),
+                                sender = sender,
+                                targets = targets,
+                                text = text,
+                                time = nowTime(),
+                                category = if (selectedCategory == "All") "General" else selectedCategory
+                            )
+                            val updated = messages + msg
+                            messages = updated
+                            saveMessages(context, updated)
+                        },
+                        onOpenTargetAccount = { targetName, promptText ->
+                            val found = accounts.firstOrNull {
+                                it.name.replace(" ", "").equals(targetName.replace(" ", ""), ignoreCase = true)
+                            } ?: accounts.firstOrNull()
+                            if (found != null) launchIsolatedSlot(found, promptText)
+                        }
+                    )
+
+                    2 -> MonitorTabScreen(
+                        accounts = accounts,
+                        warmCount = aliveProcesses.size,
+                        notifEnabled = notifEnabled,
+                        onToggleNotif = {
+                            notifEnabled = it
+                            prefs.edit().putBoolean("notif_on", it).apply()
+                        },
+                        onDownloadLog = {
+                            statusBanner = exportSessionLogFile(context, accounts, currentIp)
+                        },
+                        onOpenSlot = { launchIsolatedSlot(it) }
+                    )
+
+                    3 -> SessionsTabScreen(
+                        accounts = accounts,
+                        aliveProcesses = aliveProcesses,
+                        onFreeAllRam = {
+                            killAllSlotProcesses(context)
+                            aliveProcesses = emptyMap()
+                            statusBanner = "Semua proses RAM dibebaskan. Cookie login tetap tersimpan."
+                        },
+                        onOpenSlot = { launchIsolatedSlot(it) },
+                        onCloseWarm = { slotNum ->
+                            killSlotProcess(context, slotNum)
+                            aliveProcesses = getAliveSlotProcesses(context)
+                        }
+                    )
+
+                    4 -> SettingsTabScreen(
+                        isIndonesian = isIndonesian,
+                        onSetIndonesian = {
+                            isIndonesian = it
+                            prefs.edit().putBoolean("lang_id", it).apply()
+                        },
+                        keepAlive = keepAlive,
+                        onToggleKeepAlive = {
+                            keepAlive = it
+                            prefs.edit().putBoolean("keep_alive", it).apply()
+                        },
+                        globalProxy = globalProxy,
+                        themeName = activeTheme.first,
+                        onCycleTheme = {
+                            themeIndex = (themeIndex + 1) % themes.size
+                            prefs.edit().putInt("theme_idx", themeIndex).apply()
+                        },
+                        onOpenNetwork = { showNetworkScreen = true },
+                        onGoAccounts = { selectedTab = 0 },
+                        onCheckUpdate = {
+                            statusBanner = "GhostDeck v2.0.0 Aurora • 10-Slot Multi-Process Active"
+                        }
+                    )
+                }
+            }
+
+            if (statusBanner != null) {
+                Surface(
+                    color = Color(0xFF1A1836),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .clickable { statusBanner = null }
+                ) {
+                    Text(
+                        statusBanner!!,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
         }
     }
@@ -260,19 +381,26 @@ fun GhostDeckApp() {
     if (editingSlot != null) {
         AlertDialog(
             onDismissRequest = { editingSlot = null },
-            title = { Text(if (isAddingNew) "New Account Slot" else "Edit Account Slot") },
+            title = { Text(if (isAddingNew) "Tambah Slot Akun (${accounts.size + 1}/10)" else "Edit ${editingSlot!!.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = inputName,
                         onValueChange = { inputName = it },
-                        label = { Text("Slot Name") },
+                        label = { Text("Nama Akun") },
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = inputUrl,
                         onValueChange = { inputUrl = it },
-                        label = { Text("Target URL") },
+                        label = { Text("URL Target") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = inputProxy,
+                        onValueChange = { inputProxy = it },
+                        label = { Text("Proxy Khusus Akun (Opsional)") },
+                        placeholder = { Text("http://127.0.0.1:8080") },
                         singleLine = true
                     )
                 }
@@ -281,56 +409,738 @@ fun GhostDeckApp() {
                 TextButton(onClick = {
                     val target = editingSlot!!
                     val cleanUrl = if (inputUrl.startsWith("http")) inputUrl.trim() else "https://${inputUrl.trim()}"
-                    WebViewPoolManager.closeWarmTab(target.id)
-                    warmCount = WebViewPoolManager.getWarmCount()
-                    val updated = if (isAddingNew) {
-                        accounts + AccountSlot(target.id, inputName.ifBlank { target.name }, cleanUrl)
-                    } else {
-                        accounts.map {
-                            if (it.id == target.id) it.copy(name = inputName.ifBlank { it.name }, url = cleanUrl) else it
-                        }
-                    }
+                    target.id.toIntOrNull()?.let { killSlotProcess(context, it) }
+                    aliveProcesses = getAliveSlotProcesses(context)
+                    val newSlot = target.copy(
+                        name = inputName.ifBlank { target.name },
+                        url = cleanUrl,
+                        proxyOverride = inputProxy.trim()
+                    )
+                    val updated = if (isAddingNew) accounts + newSlot else accounts.map { if (it.id == target.id) newSlot else it }
                     accounts = updated
                     saveSlots(context, updated)
                     editingSlot = null
-                }) { Text("Save") }
-            }
-        )
-    }
-
-    if (showProxyDialog) {
-        AlertDialog(
-            onDismissRequest = { showProxyDialog = false },
-            title = { Text("Global Proxy (HTTP/SOCKS)") },
-            text = {
-                OutlinedTextField(
-                    value = proxyText,
-                    onValueChange = { proxyText = it },
-                    placeholder = { Text("http://127.0.0.1:8080") },
-                    singleLine = true
-                )
+                }) { Text("Simpan") }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    WebViewPoolManager.applyGlobalProxy(proxyText)
-                    showProxyDialog = false
-                }) { Text("Save") }
+            dismissButton = {
+                TextButton(onClick = { editingSlot = null }) { Text("Batal") }
             }
         )
     }
 }
 
 @Composable
-fun GlassStatCard(title: String, subtitle: String, modifier: Modifier = Modifier) {
+fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        color = Color.White.copy(alpha = 0.08f),
-        shape = RoundedCornerShape(16.dp),
+        color = Color.White.copy(alpha = 0.09f),
+        shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(subtitle, color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+        Column(modifier = Modifier.padding(14.dp), content = content)
+    }
+}
+
+@Composable
+fun AccountsTabScreen(
+    accounts: List<AccountSlot>,
+    aliveProcesses: Map<Int, Long>,
+    globalProxy: String,
+    isGridView: Boolean,
+    onToggleGrid: () -> Unit,
+    onOpenNetwork: () -> Unit,
+    onOpenSlot: (AccountSlot) -> Unit,
+    onEditSlot: (AccountSlot) -> Unit,
+    onDeleteSlot: (AccountSlot) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("G", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text("GHOSTDECK v2", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("ALL YOUR ACCOUNTS, ONE PLACE", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    color = Color.White.copy(alpha = 0.1f),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                    modifier = Modifier.size(38.dp).clickable { onToggleGrid() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.GridView, contentDescription = "Grid", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Surface(
+                    color = Color.White.copy(alpha = 0.1f),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                    modifier = Modifier.size(38.dp).clickable { onOpenNetwork() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Language, contentDescription = "Network", tint = Color(0xFF60A5FA), modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassCard(modifier = Modifier.weight(1f)) {
+                Text("${accounts.size}/10", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Accounts", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+            }
+            GlassCard(modifier = Modifier.weight(1f)) {
+                Text("${aliveProcesses.size} RAM", color = Color(0xFF60A5FA), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Warm Tabs", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+            }
+            GlassCard(modifier = Modifier.weight(1f).clickable { onOpenNetwork() }) {
+                Text(if (globalProxy.isBlank()) "DIRECT" else "PROXY", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Jaringan", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Text("ACCOUNT LIST (KETUK UNTUK MASUK)", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (isGridView) {
+                items(accounts.chunked(2)) { rowItems ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowItems.forEach { slot ->
+                            val isWarm = aliveProcesses.containsKey(slot.id.toIntOrNull())
+                            GlassCard(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onOpenSlot(slot) }
+                            ) {
+                                Text(slot.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(
+                                    if (isWarm) "● Working" else "● Ready",
+                                    color = if (isWarm) Color(0xFF4ADE80) else Color(0xFFD8B4FE),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                        if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            } else {
+                items(accounts, key = { it.id }) { slot ->
+                    val isWarm = aliveProcesses.containsKey(slot.id.toIntOrNull())
+                    Surface(
+                        color = Color.White.copy(alpha = 0.09f),
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, if (isWarm) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.18f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenSlot(slot) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(slot.id, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(slot.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Text(
+                                        text = if (isWarm) "● Working" else if (slot.signedIn) "● Active, last ${slot.lastOpened}" else "○ Tap to sign in",
+                                        color = if (isWarm) Color(0xFF4ADE80) else Color(0xFFD8B4FE),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.08f),
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                                    modifier = Modifier.size(36.dp).clickable { onEditSlot(slot) }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Edit, contentDescription = "Edit", tint = Color(0xFFD8B4FE), modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.08f),
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                                    modifier = Modifier.size(36.dp).clickable { onDeleteSlot(slot) }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Close, contentDescription = "Delete", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text("GHOSTDECK v2 • AURORA GLASS WORKSPACE", color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MeetingTabScreen(
+    accounts: List<AccountSlot>,
+    messages: List<MeetingMessage>,
+    categories: List<String>,
+    selectedCategory: String,
+    onSelectCategory: (String) -> Unit,
+    onAddCategory: (String) -> Unit,
+    onSendMessage: (String, List<String>, String) -> Unit,
+    onOpenTargetAccount: (String, String) -> Unit
+) {
+    var messageInput by remember { mutableStateOf("") }
+    var showAddCatDialog by remember { mutableStateOf(false) }
+    var newCatText by remember { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text("MEETING", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text("REGISTERED AGENT CHAT • DYNAMIC CATEGORIES", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { showAddCatDialog = true },
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
+            ) {
+                Text("+ Add Category", color = Color.White, fontSize = 12.sp)
+            }
+            categories.forEach { cat ->
+                FilterChip(
+                    selected = selectedCategory == cat,
+                    onClick = { onSelectCategory(cat) },
+                    label = { Text(cat, color = Color.White, fontSize = 12.sp) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        val filtered = if (selectedCategory == "All") messages else messages.filter { it.category == selectedCategory }
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(filtered, key = { it.id }) { msg ->
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = if (msg.targets.isEmpty()) msg.sender else "${msg.sender} → ${msg.targets.joinToString(", ")}",
+                            color = Color(0xFFD8B4FE),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                        Text(msg.time, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(msg.text, color = Color.White, fontSize = 14.sp)
+                    if (msg.targets.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            OutlinedButton(
+                                onClick = {
+                                    val cleanPrompt = msg.text.replace(Regex("@\\S+"), "").trim()
+                                    onOpenTargetAccount(msg.targets.first(), cleanPrompt)
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
+                            ) {
+                                Text("Open Chat ↗", color = Color.White, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("@Owner").plus(accounts.map { "@${it.name.replace(" ", "")}" }).forEach { tag ->
+                    Surface(
+                        color = Color.White.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.clickable {
+                            messageInput = if (messageInput.isBlank()) "$tag " else "$messageInput $tag "
+                        }
+                    ) {
+                        Text(tag, color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = messageInput,
+                    onValueChange = { messageInput = it },
+                    placeholder = { Text("Message or @mention Agent...", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp) },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true
+                )
+                IconButton(
+                    onClick = {
+                        if (messageInput.isNotBlank()) {
+                            val mentions = accounts.filter {
+                                messageInput.contains("@${it.name.replace(" ", "")}", ignoreCase = true)
+                            }.map { it.name }
+                            onSendMessage("Owner", mentions, messageInput.trim())
+                            messageInput = ""
+                        }
+                    },
+                    modifier = Modifier.clip(CircleShape).background(Color.White)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color(0xFF1A1836))
+                }
+            }
+        }
+    }
+
+    if (showAddCatDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddCatDialog = false },
+            title = { Text("Kategori Baru") },
+            text = { OutlinedTextField(value = newCatText, onValueChange = { newCatText = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onAddCategory(newCatText)
+                    newCatText = ""
+                    showAddCatDialog = false
+                }) { Text("Tambah") }
+            }
+        )
+    }
+}
+
+@Composable
+fun MonitorTabScreen(
+    accounts: List<AccountSlot>,
+    warmCount: Int,
+    notifEnabled: Boolean,
+    onToggleNotif: (Boolean) -> Unit,
+    onDownloadLog: () -> Unit,
+    onOpenSlot: (AccountSlot) -> Unit
+) {
+    val signedInCount = accounts.count { it.signedIn }
+    val totalOpens = accounts.sumOf { it.openCount }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("MONITOR", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text("ACCOUNTS LINKED ON THIS DEVICE", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Session Summary", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("$totalOpens sessions", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassCard(modifier = Modifier.weight(1f)) {
+                    Text("${accounts.size} Accounts", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Profiles", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                }
+                GlassCard(modifier = Modifier.weight(1f)) {
+                    Text("$signedInCount/10", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Signed in", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassCard(modifier = Modifier.weight(1f)) {
+                    Text("$warmCount Warm", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Warm Tabs", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                }
+                GlassCard(modifier = Modifier.weight(1f)) {
+                    Text("${totalOpens}x", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Total Opens", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                }
+            }
+        }
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Account message notifications", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Alert when a new message arrives in a warm tab", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                }
+                Switch(checked = notifEnabled, onCheckedChange = onToggleNotif)
+            }
+        }
+
+        GlassCard(modifier = Modifier.fillMaxWidth().clickable { onDownloadLog() }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Text("Download Log", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Export session history from all accounts", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+            }
+        }
+
+        accounts.forEach { slot ->
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text(slot.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Last opened: ${slot.lastOpened}", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                    }
+                    Text(
+                        if (slot.signedIn) "Signed in" else "Idle",
+                        color = if (slot.signedIn) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onOpenSlot(slot) }, modifier = Modifier.weight(1f)) {
+                        Text("Refresh", color = Color.White, fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = { onOpenSlot(slot) }, modifier = Modifier.weight(1f)) {
+                        Text("Diagnostics", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SessionsTabScreen(
+    accounts: List<AccountSlot>,
+    aliveProcesses: Map<Int, Long>,
+    onFreeAllRam: () -> Unit,
+    onOpenSlot: (AccountSlot) -> Unit,
+    onCloseWarm: (Int) -> Unit
+) {
+    val warmAccounts = accounts.filter { aliveProcesses.containsKey(it.id.toIntOrNull()) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("SESSIONS", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text("WARM TABS & LOGIN COOKIES", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("Active Tabs in RAM • LIVE", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("${warmAccounts.size} WebView processes open", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                }
+                OutlinedButton(onClick = onFreeAllRam) {
+                    Text("Free", color = Color.White)
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                "Closing a RAM tab releases WebView memory without deleting the account's isolated login cookies.",
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 11.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            warmAccounts.forEach { slot ->
+                val slotNum = slot.id.toIntOrNull() ?: 1
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(slot.name, color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Warm in RAM • PID ${aliveProcesses[slotNum]}", color = Color(0xFF4ADE80), fontSize = 11.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { onOpenSlot(slot) }) { Text("Open", color = Color.White, fontSize = 12.sp) }
+                        IconButton(onClick = { onCloseWarm(slotNum) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Release", tint = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Saved Login Cookies (${accounts.size} isolated profiles)", color = Color.White, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            accounts.forEach { slot ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable { onOpenSlot(slot) },
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(slot.name, color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("${slot.openCount}x opened • ${slot.lastOpened}", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                    }
+                    Text("Process :slot${slot.id}", color = Color(0xFFD8B4FE), fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsTabScreen(
+    isIndonesian: Boolean,
+    onSetIndonesian: (Boolean) -> Unit,
+    keepAlive: Boolean,
+    onToggleKeepAlive: (Boolean) -> Unit,
+    globalProxy: String,
+    themeName: String,
+    onCycleTheme: () -> Unit,
+    onOpenNetwork: () -> Unit,
+    onGoAccounts: () -> Unit,
+    onCheckUpdate: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("SETTINGS", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text("APPEARANCE, WALLPAPER, AND THEME", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(onClick = {}, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color.White)) {
+                Text("Language", color = Color(0xFF1A1836), fontSize = 11.sp)
+            }
+            OutlinedButton(onClick = onGoAccounts, modifier = Modifier.weight(1f)) {
+                Text("Accounts", color = Color.White, fontSize = 11.sp)
+            }
+            OutlinedButton(onClick = onCycleTheme, modifier = Modifier.weight(1f)) {
+                Text("Theme", color = Color.White, fontSize = 11.sp)
+            }
+        }
+
+        GlassCard(modifier = Modifier.fillMaxWidth().clickable { onCycleTheme() }) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Active Theme", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(themeName, color = Color(0xFFD8B4FE), fontSize = 12.sp)
+            }
+        }
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Text("LANGUAGE", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onSetIndonesian(true) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (isIndonesian) Color.White else Color.White.copy(alpha = 0.1f))
+                ) {
+                    Text("Bahasa Indonesia", color = if (isIndonesian) Color(0xFF1A1836) else Color.White, fontSize = 12.sp)
+                }
+                Button(
+                    onClick = { onSetIndonesian(false) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (!isIndonesian) Color.White else Color.White.copy(alpha = 0.1f))
+                ) {
+                    Text("English", color = if (!isIndonesian) Color(0xFF1A1836) else Color.White, fontSize = 12.sp)
+                }
+            }
+        }
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Keep Agents Alive", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Helps Android keep warm tabs open in the background.", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                }
+                Switch(checked = keepAlive, onCheckedChange = onToggleKeepAlive)
+            }
+        }
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Text("NETWORK", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().clickable { onOpenNetwork() }, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("Country VPN & IP Check", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Pick a country & connect WireGuard VPN", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+                }
+                Row(modifier = Modifier.fillMaxWidth().clickable { onOpenNetwork() }, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("Proxy for All Accounts", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(if (globalProxy.isBlank()) "Not configured" else globalProxy, color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+                }
+                Row(modifier = Modifier.fillMaxWidth().clickable { onGoAccounts() }, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("Proxy per Account", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Configure manual proxy per Agent via Edit icon", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+                }
+            }
+        }
+
+        GlassCard(modifier = Modifier.fillMaxWidth().clickable { onCheckUpdate() }) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("In-App Update", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("GhostDeck v2.0.0 Aurora Build", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+fun NetworkSubScreen(
+    selectedCountry: String,
+    onSelectCountry: (String) -> Unit,
+    currentIp: String,
+    onCheckIp: () -> Unit,
+    onOpenAndroidVpn: () -> Unit,
+    globalProxy: String,
+    onSaveGlobalProxy: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    var proxyInput by remember { mutableStateOf(globalProxy) }
+    val countries = listOf(
+        "Singapore", "Japan", "United States", "Germany",
+        "United Kingdom", "Netherlands", "South Korea", "Australia",
+        "Canada", "France", "Hong Kong", "Indonesia"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        OutlinedButton(onClick = onBack) {
+            Text("< Back", color = Color.White)
+        }
+        Text("NETWORK", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text("COUNTRY VPN, PUBLIC IP CHECK, & PER-AGENT PROXY", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Country VPN", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("IP: $currentIp", color = Color(0xFF60A5FA), fontSize = 13.sp)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            countries.chunked(2).forEach { pair ->
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { country ->
+                        val active = selectedCountry == country
+                        Button(
+                            onClick = { onSelectCountry(country) },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (active) Color.White else Color.White.copy(alpha = 0.08f)
+                            )
+                        ) {
+                            Text(country, color = if (active) Color(0xFF1A1836) else Color.White, fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = onOpenAndroidVpn,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+            ) {
+                Text("Connect VPN • $selectedCountry", color = Color(0xFF1A1836), fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onCheckIp, modifier = Modifier.weight(1f)) {
+                    Text("Check Current IP", color = Color.White, fontSize = 12.sp)
+                }
+                OutlinedButton(onClick = onOpenAndroidVpn, modifier = Modifier.weight(1f)) {
+                    Text("Android VPN", color = Color.White, fontSize = 12.sp)
+                }
+            }
+        }
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Proxy for All Accounts", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(
+                "Format: host:port, http://host:port, socks5://host:port, or http://user:pass@host:port.",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 11.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = proxyInput,
+                onValueChange = { proxyInput = it },
+                placeholder = { Text("http://127.0.0.1:8080") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onCheckIp() }, modifier = Modifier.weight(1f)) {
+                    Text("Test Proxy IP", color = Color.White, fontSize = 12.sp)
+                }
+                Button(
+                    onClick = { onSaveGlobalProxy(proxyInput.trim()) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+                ) {
+                    Text("Save", color = Color(0xFF1A1836), fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }
