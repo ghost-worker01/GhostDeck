@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -161,10 +160,10 @@ fun GhostDeckFullWorkspace() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val navItems = listOf(
-                        Triple("Accounts", Icons.Default.Person, 0),
-                        Triple("Meeting", Icons.Default.ChatBubbleOutline, 1),
-                        Triple("Monitor", Icons.Default.DesktopWindows, 2),
-                        Triple("Sessions", Icons.Default.Schedule, 3),
+                        Triple("Accounts", Icons.Default.AccountCircle, 0),
+                        Triple("Meeting", Icons.Default.Email, 1),
+                        Triple("Monitor", Icons.Default.Info, 2),
+                        Triple("Sessions", Icons.Default.Refresh, 3),
                         Triple("Setting", Icons.Default.Settings, 4)
                     )
                     navItems.forEach { (label, icon, idx) ->
@@ -483,7 +482,7 @@ fun AccountsTabScreen(
                     modifier = Modifier.size(38.dp).clickable { onToggleGrid() }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.GridView, contentDescription = "Grid", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Menu, contentDescription = "Grid", tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
                 Surface(
@@ -493,7 +492,7 @@ fun AccountsTabScreen(
                     modifier = Modifier.size(38.dp).clickable { onOpenNetwork() }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Language, contentDescription = "Network", tint = Color(0xFF60A5FA), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Place, contentDescription = "Network", tint = Color(0xFF60A5FA), modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -734,7 +733,7 @@ fun MeetingTabScreen(
                     },
                     modifier = Modifier.clip(CircleShape).background(Color.White)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color(0xFF1A1836))
+                    Icon(Icons.Default.ArrowForward, contentDescription = "Send", tint = Color(0xFF1A1836))
                 }
             }
         }
@@ -822,7 +821,7 @@ fun MonitorTabScreen(
                     Text("Download Log", color = Color.White, fontWeight = FontWeight.Bold)
                     Text("Export session history from all accounts", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
                 }
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+                Icon(Icons.Default.ArrowForward, contentDescription = null, tint = Color.White)
             }
         }
 
@@ -1011,21 +1010,21 @@ fun SettingsTabScreen(
                         Text("Country VPN & IP Check", color = Color.White, fontWeight = FontWeight.Bold)
                         Text("Pick a country & connect WireGuard VPN", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
                     }
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Default.ArrowForward, contentDescription = null, tint = Color.White)
                 }
                 Row(modifier = Modifier.fillMaxWidth().clickable { onOpenNetwork() }, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text("Proxy for All Accounts", color = Color.White, fontWeight = FontWeight.Bold)
                         Text(if (globalProxy.isBlank()) "Not configured" else globalProxy, color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
                     }
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Default.ArrowForward, contentDescription = null, tint = Color.White)
                 }
                 Row(modifier = Modifier.fillMaxWidth().clickable { onGoAccounts() }, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text("Proxy per Account", color = Color.White, fontWeight = FontWeight.Bold)
                         Text("Configure manual proxy per Agent via Edit icon", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
                     }
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Default.ArrowForward, contentDescription = null, tint = Color.White)
                 }
             }
         }
@@ -1036,7 +1035,7 @@ fun SettingsTabScreen(
                     Text("In-App Update", color = Color.White, fontWeight = FontWeight.Bold)
                     Text("GhostDeck v2.0.0 Aurora Build", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
                 }
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White)
+                Icon(Icons.Default.ArrowForward, contentDescription = null, tint = Color.White)
             }
         }
     }
