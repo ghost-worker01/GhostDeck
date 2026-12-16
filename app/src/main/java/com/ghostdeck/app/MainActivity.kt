@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,7 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -425,6 +429,97 @@ fun GhostDeckFullWorkspace() {
                 TextButton(onClick = { editingSlot = null }) { Text("Batal") }
             }
         )
+    }
+}
+
+@Composable
+fun CountryFlagIcon(country: String, modifier: Modifier = Modifier.size(20.dp)) {
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.45f)),
+        modifier = modifier.size(width = 24.dp, height = 16.dp)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            when (country) {
+                "Indonesia" -> {
+                    drawRect(Color(0xFFDC2626), Offset.Zero, Size(w, h / 2f))
+                    drawRect(Color.White, Offset(0f, h / 2f), Size(w, h / 2f))
+                }
+                "Singapore" -> {
+                    drawRect(Color(0xFFEF4444), Offset.Zero, Size(w, h / 2f))
+                    drawRect(Color.White, Offset(0f, h / 2f), Size(w, h / 2f))
+                    drawCircle(Color.White, radius = h * 0.16f, center = Offset(w * 0.24f, h * 0.25f))
+                    drawCircle(Color(0xFFEF4444), radius = h * 0.13f, center = Offset(w * 0.28f, h * 0.25f))
+                }
+                "Japan" -> {
+                    drawRect(Color.White, Offset.Zero, Size(w, h))
+                    drawCircle(Color(0xFFDC2626), radius = h * 0.28f, center = Offset(w / 2f, h / 2f))
+                }
+                "United States" -> {
+                    val stripeH = h / 7f
+                    for (i in 0 until 7) {
+                        drawRect(
+                            if (i % 2 == 0) Color(0xFFDC2626) else Color.White,
+                            Offset(0f, i * stripeH),
+                            Size(w, stripeH)
+                        )
+                    }
+                    drawRect(Color(0xFF1E3A8A), Offset.Zero, Size(w * 0.45f, h * 0.55f))
+                }
+                "Germany" -> {
+                    drawRect(Color(0xFF111827), Offset.Zero, Size(w, h / 3f))
+                    drawRect(Color(0xFFDC2626), Offset(0f, h / 3f), Size(w, h / 3f))
+                    drawRect(Color(0xFFFACC15), Offset(0f, 2f * h / 3f), Size(w, h / 3f))
+                }
+                "United Kingdom" -> {
+                    drawRect(Color(0xFF1E3A8A), Offset.Zero, Size(w, h))
+                    drawRect(Color.White, Offset(w * 0.40f, 0f), Size(w * 0.20f, h))
+                    drawRect(Color.White, Offset(0f, h * 0.36f), Size(w, h * 0.28f))
+                    drawRect(Color(0xFFDC2626), Offset(w * 0.44f, 0f), Size(w * 0.12f, h))
+                    drawRect(Color(0xFFDC2626), Offset(0f, h * 0.42f), Size(w, h * 0.16f))
+                }
+                "Netherlands" -> {
+                    drawRect(Color(0xFFDC2626), Offset.Zero, Size(w, h / 3f))
+                    drawRect(Color.White, Offset(0f, h / 3f), Size(w, h / 3f))
+                    drawRect(Color(0xFF1D4ED8), Offset(0f, 2f * h / 3f), Size(w, h / 3f))
+                }
+                "South Korea" -> {
+                    drawRect(Color.White, Offset.Zero, Size(w, h))
+                    drawCircle(Color(0xFFDC2626), radius = h * 0.26f, center = Offset(w / 2f, h * 0.46f))
+                    drawCircle(Color(0xFF1D4ED8), radius = h * 0.26f, center = Offset(w / 2f, h * 0.54f))
+                }
+                "Australia" -> {
+                    drawRect(Color(0xFF1E3A8A), Offset.Zero, Size(w, h))
+                    drawRect(Color.White, Offset(w * 0.18f, 0f), Size(w * 0.08f, h * 0.5f))
+                    drawRect(Color.White, Offset(0f, h * 0.20f), Size(w * 0.45f, h * 0.10f))
+                    drawRect(Color(0xFFDC2626), Offset(w * 0.20f, 0f), Size(w * 0.04f, h * 0.5f))
+                    drawRect(Color(0xFFDC2626), Offset(0f, h * 0.22f), Size(w * 0.45f, h * 0.06f))
+                    drawCircle(Color.White, radius = h * 0.07f, center = Offset(w * 0.75f, h * 0.32f))
+                    drawCircle(Color.White, radius = h * 0.09f, center = Offset(w * 0.72f, h * 0.70f))
+                }
+                "Canada" -> {
+                    drawRect(Color(0xFFDC2626), Offset.Zero, Size(w * 0.26f, h))
+                    drawRect(Color.White, Offset(w * 0.26f, 0f), Size(w * 0.48f, h))
+                    drawRect(Color(0xFFDC2626), Offset(w * 0.74f, 0f), Size(w * 0.26f, h))
+                    drawCircle(Color(0xFFDC2626), radius = h * 0.20f, center = Offset(w / 2f, h / 2f))
+                }
+                "France" -> {
+                    drawRect(Color(0xFF1D4ED8), Offset.Zero, Size(w / 3f, h))
+                    drawRect(Color.White, Offset(w / 3f, 0f), Size(w / 3f, h))
+                    drawRect(Color(0xFFDC2626), Offset(2f * w / 3f, 0f), Size(w / 3f, h))
+                }
+                "Hong Kong" -> {
+                    drawRect(Color(0xFFDC2626), Offset.Zero, Size(w, h))
+                    drawCircle(Color.White, radius = h * 0.22f, center = Offset(w / 2f, h / 2f))
+                    drawCircle(Color(0xFFDC2626), radius = h * 0.08f, center = Offset(w / 2f, h / 2f))
+                }
+                else -> {
+                    drawRect(Color(0xFF0284C7), Offset.Zero, Size(w, h))
+                }
+            }
+        }
     }
 }
 
