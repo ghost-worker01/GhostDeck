@@ -239,17 +239,20 @@ fun GhostDeckFullWorkspace() {
                     },
                     currentIp = currentIp,
                     onCheckIp = {
-                        currentIp = "Mengecek IP..."
-                        scope.launch { currentIp = fetchPublicIp(globalProxy) }
+                        scope.launch {
+                            currentIp = "Mengecek IP..."
+                            currentIp = BuiltInVpnManager.verifyCurrentExitIp(context)
+                        }
                     },
-                    onOpenAndroidVpn = { openVpnSettings(context) },
+                    onOpenAndroidVpn = {},
                     globalProxy = globalProxy,
                     onSaveGlobalProxy = {
                         globalProxy = it
                         prefs.edit().putString("global_proxy", it).apply()
-                        killAllSlotProcesses(context)
-                        aliveProcesses = emptyMap()
-                        statusBanner = if (it.isBlank()) "Proxy global dimatikan" else "Proxy global aktif: $it"
+                        scope.launch {
+                            currentIp = "Mengecek IP..."
+                            currentIp = BuiltInVpnManager.verifyCurrentExitIp(context)
+                        }
                     },
                     onBack = { showNetworkScreen = false }
                 )
@@ -1240,7 +1243,7 @@ fun NetworkSubScreen(
                     )
                     Text("IP: $currentIp", color = Color(0xFF60A5FA), fontSize = 13.sp)
                 }
-                OutlinedButton(onClick = { confFilePickerLauncher.launch("*/*") }) {
+                OutlinedButton(onClick = { confFilePickerLauncher.launch("*/*") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                     Text("Import .conf", color = Color.White, fontSize = 11.sp, maxLines = 1, softWrap = false)
                 }
             }

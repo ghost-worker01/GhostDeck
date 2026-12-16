@@ -51,7 +51,10 @@ abstract class BaseSlotActivity(private val slotNumber: Int) : ComponentActivity
 
         val slotName = intent.getStringExtra("SLOT_NAME") ?: "Akun $slotNumber"
         val slotUrl = intent.getStringExtra("SLOT_URL") ?: "https://muse.ai"
-        val proxyUrl = intent.getStringExtra("SLOT_PROXY") ?: ""
+        val rawSlotProxy = intent.getStringExtra("SLOT_PROXY") ?: ""
+        val autoCountryProxy = getSharedPreferences("ghostdeck_prefs", android.content.Context.MODE_PRIVATE)
+            .getString("auto_country_proxy", "") ?: ""
+        val proxyUrl = if (rawSlotProxy.isNotBlank()) rawSlotProxy else autoCountryProxy
         val injectPrompt = intent.getStringExtra("INJECT_PROMPT") ?: ""
 
         applySlotProxy(proxyUrl)

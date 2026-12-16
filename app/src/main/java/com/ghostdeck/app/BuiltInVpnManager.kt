@@ -1,7 +1,6 @@
 package com.ghostdeck.app
 
 import android.content.Context
-import android.util.Base64
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
@@ -28,6 +27,8 @@ object BuiltInVpnManager {
     var activeProxyHost: String? = null
         private set
     var activeProxyPort: Int = 0
+        private set
+    var verifiedExitIp: String? = null
         private set
 
     private class GhostTunnel(private val tunnelName: String) : Tunnel {
@@ -75,8 +76,7 @@ object BuiltInVpnManager {
         val countryName: String,
         val countryCode: String,
         val ip: String,
-        val port: Int,
-        val speedScore: Long
+        val port: Int
     )
 
     private fun applyWebViewProxy(host: String?, port: Int) {
@@ -85,7 +85,6 @@ object BuiltInVpnManager {
                 if (!host.isNullOrBlank() && port > 0) {
                     val proxyConfig = ProxyConfig.Builder()
                         .addProxyRule("http://$host:$port")
-                        .addDirect()
                         .build()
                     ProxyController.getInstance().setProxyOverride(
                         proxyConfig,
@@ -101,17 +100,36 @@ object BuiltInVpnManager {
         }
     }
 
-    private fun testProxyReachable(ip: String, port: Int): String? {
+    private fun getDirectIp(): String {
+        return try {
+            val conn = (URL("https://api.ipify.org?format=text").openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+            }
+            conn.inputStream.bufferedReader().use { it.readText() }.trim()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /**
+     * Menguji apakah proxy mendukung HTTPS penuh dan menghasilkan IP keluar yang BUKAN IP asli SIM.
+     */
+    private fun testHttpsProxyReachable(ip: String, port: Int, directIp: String): String? {
         return try {
             val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress(ip, port))
-            val url = URL("http://api.ipify.org?format=text")
+            val url = URL("https://api.ipify.org?format=text")
             val conn = (url.openConnection(proxy) as HttpURLConnection).apply {
-                connectTimeout = 4500
-                readTimeout = 4500
-                setRequestProperty("User-Agent", "GhostDeck/2.3")
+                connectTimeout = 5000
+                readTimeout = 5000
+                setRequestProperty("User-Agent", "GhostDeck/2.5")
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
-            if (body.matches(Regex("""\d+\.\d+\.\d+\.\d+"""))) body else null
+            if (body.matches(Regex("""\d+\.\d+\.\d+\.\d+""")) && (directIp.isBlank() || body != directIp)) {
+                body
+            } else {
+                null
+            }
         } catch (_: Exception) {
             null
         }
@@ -119,12 +137,13 @@ object BuiltInVpnManager {
 
     suspend fun fetchWorkingCountryServer(country: String): Result<Pair<CountryRelayServer, String>> = withContext(Dispatchers.IO) {
         val targetIso = countryToIso(country)
+        val directIp = getDirectIp()
         val candidates = mutableListOf<CountryRelayServer>()
 
-        // Sumber 1: Proxy HTTP/HTTPS elit khusus kode negara targetIso
+        // Sumber 1: Proxy HTTPS/SSL khusus kode negara targetIso
         try {
-            val url1 = URL("https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=4000&country=$targetIso&ssl=all&anonymity=all")
-            val conn1 = (url1.openConnection() as HttpURLConnection).apply {
+            val url1 = URL("https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=5000&country=$targetIso&ssl=yes&anonymity=all")
+            val conn1 = (url1.openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
             }
@@ -133,33 +152,27 @@ object BuiltInVpnManager {
                 if (parts.size == 2) {
                     val p = parts[1].toIntOrNull()
                     if (p != null) {
-                        candidates.add(CountryRelayServer(country, targetIso, parts[0], p, 2000L))
+                        candidates.add(CountryRelayServer(country, targetIso, parts[0], p))
                     }
                 }
             }
         } catch (_: Exception) {
         }
 
-        // Sumber 2: Cadangan daftar server publik multi-negara
-        if (candidates.isEmpty()) {
+        // Sumber 2: Semua proxy HTTP negara targetIso jika ssl=yes sedikit
+        if (candidates.size < 10) {
             try {
-                val url2 = URL("https://www.vpngate.net/api/iphone/")
-                val conn2 = (url2.openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10000
-                    readTimeout = 12000
-                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile)")
+                val url2 = URL("https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=5000&country=$targetIso&ssl=all&anonymity=all")
+                val conn2 = (url2.openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 8000
                 }
-                val csv = conn2.inputStream.bufferedReader().use { it.readText() }
-                for (line in csv.lines()) {
-                    if (line.startsWith("*") || line.startsWith("#") || line.isBlank()) continue
-                    val cols = line.split(",")
-                    if (cols.size >= 15) {
-                        val ip = cols[1].trim()
-                        val score = cols[2].trim().toLongOrNull() ?: 0L
-                        val countryLong = cols[5].trim()
-                        val countryShort = cols[6].trim().uppercase()
-                        if (countryShort == targetIso && ip.isNotBlank()) {
-                            candidates.add(CountryRelayServer(countryLong.ifBlank { country }, targetIso, ip, 8080, score))
+                conn2.inputStream.bufferedReader().use { it.readText() }.lines().forEach { line ->
+                    val parts = line.trim().split(":")
+                    if (parts.size == 2) {
+                        val p = parts[1].toIntOrNull()
+                        if (p != null && candidates.none { it.ip == parts[0] && it.port == p }) {
+                            candidates.add(CountryRelayServer(country, targetIso, parts[0], p))
                         }
                     }
                 }
@@ -167,28 +180,84 @@ object BuiltInVpnManager {
             }
         }
 
-        // Uji maksimal 12 kandidat teratas sampai ketemu yang benar-benar tembus & mengubah IP
-        for (srv in candidates.take(12)) {
-            val verifiedIp = testProxyReachable(srv.ip, srv.port)
+        for (srv in candidates.take(30)) {
+            val verifiedIp = testHttpsProxyReachable(srv.ip, srv.port, directIp)
             if (verifiedIp != null) {
                 return@withContext Result.success(srv to verifiedIp)
             }
         }
 
-        // Jika tidak ada proxy HTTP publik yang merespons dalam 4.5 detik, pakai kandidat pertama sebagai relay
-        val fallback = candidates.firstOrNull()
-        if (fallback != null) {
-            return@withContext Result.success(fallback to fallback.ip)
+        Result.failure(IllegalStateException("Node HTTPS aktif untuk $country ($targetIso) sedang sibuk. Ketuk Connect lagi atau gunakan .conf WireGuard."))
+    }
+
+    suspend fun verifyCurrentExitIp(context: Context): String = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences("ghostdeck_prefs", Context.MODE_PRIVATE)
+        val savedAutoProxy = prefs.getString("auto_country_proxy", "") ?: ""
+        val savedIso = prefs.getString("auto_country_iso", "") ?: ""
+        val globalProxy = prefs.getString("global_proxy", "") ?: ""
+
+        val host: String?
+        val port: Int
+        val isoTag: String
+
+        if (!activeProxyHost.isNullOrBlank() && activeProxyPort > 0) {
+            host = activeProxyHost
+            port = activeProxyPort
+            isoTag = connectedCountry?.let { countryToIso(it) } ?: savedIso
+        } else if (savedAutoProxy.isNotBlank()) {
+            val clean = savedAutoProxy.removePrefix("http://").removePrefix("https://")
+            host = clean.substringBefore(":")
+            port = clean.substringAfter(":", "8080").toIntOrNull() ?: 8080
+            isoTag = savedIso
+        } else if (globalProxy.isNotBlank()) {
+            val clean = globalProxy.removePrefix("http://").removePrefix("https://").substringAfter("@")
+            host = clean.substringBefore(":")
+            port = clean.substringAfter(":", "8080").toIntOrNull() ?: 8080
+            isoTag = ""
+        } else {
+            host = null
+            port = 0
+            isoTag = ""
         }
 
-        Result.failure(IllegalStateException("Tidak ditemukan server aktif untuk $country ($targetIso). Coba lagi atau masukkan .conf WireGuard."))
+        val proxyObj = if (!host.isNullOrBlank() && port > 0) {
+            Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port))
+        } else {
+            Proxy.NO_PROXY
+        }
+
+        val endpoints = listOf(
+            "https://api.ipify.org?format=text",
+            "http://api.ipify.org?format=text",
+            "http://icanhazip.com"
+        )
+        for (ep in endpoints) {
+            try {
+                val conn = (URL(ep).openConnection(proxyObj) as HttpURLConnection).apply {
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    setRequestProperty("User-Agent", "GhostDeck/2.5")
+                }
+                val ip = conn.inputStream.bufferedReader().use { it.readText() }.trim()
+                if (ip.matches(Regex("""\d+\.\d+\.\d+\.\d+"""))) {
+                    verifiedExitIp = ip
+                    return@withContext if (isoTag.isNotBlank()) "$ip ($isoTag)" else ip
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        if (!verifiedExitIp.isNullOrBlank()) {
+            return@withContext if (isoTag.isNotBlank()) "${verifiedExitIp} ($isoTag)" else verifiedExitIp!!
+        }
+        "Gagal cek IP (Timeout)"
     }
 
     suspend fun generateAndSaveAutoConfig(context: Context, country: String): Result<String> = withContext(Dispatchers.IO) {
         fetchWorkingCountryServer(country).map { (srv, verifiedIp) ->
             """
-            # Server Aktif: ${srv.countryName} (${srv.countryCode})
-            # Relay: ${srv.ip}:${srv.port} -> IP Keluar: $verifiedIp
+            # Server Terverifikasi HTTPS: ${srv.countryName} (${srv.countryCode})
+            # Node: ${srv.ip}:${srv.port} -> IP Keluar: $verifiedIp
             """.trimIndent()
         }
     }
@@ -197,7 +266,7 @@ object BuiltInVpnManager {
         try {
             val rawConf = getCountryConfig(context, country)
 
-            // Mode 1: WireGuard penuh jika pengguna mengisi file .conf valid
+            // Mode 1: WireGuard penuh jika file .conf valid diisi
             if (rawConf.contains("[Interface]") && rawConf.contains("[Peer]")) {
                 val parsedConfig = Config.parse(ByteArrayInputStream(rawConf.toByteArray(StandardCharsets.UTF_8)))
                 val gb = getBackend(context)
@@ -215,16 +284,25 @@ object BuiltInVpnManager {
                 activeTunnel = tunnel
                 activeProxyHost = null
                 activeProxyPort = 0
-                applyWebViewProxy(null, 0)
+                context.getSharedPreferences("ghostdeck_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .remove("auto_country_proxy")
+                    .remove("auto_country_iso")
+                    .apply()
+                withContext(Dispatchers.Main) {
+                    applyWebViewProxy(null, 0)
+                }
                 connectedCountry = country
-                connectedServerInfo = "WireGuard ($country)"
-                return@withContext Result.success("Terhubung ke $country (WireGuard)")
+                val outIp = verifyCurrentExitIp(context)
+                connectedServerInfo = outIp
+                return@withContext Result.success("Terhubung ke $country ($outIp)")
             }
 
-            // Mode 2: Otomatis per negara -> cari node yang lolos tes IP keluar
+            // Mode 2: Otomatis per negara (hanya memilih node yang lolos HTTPS & bukan IP SIM)
             val (srv, verifiedOutIp) = fetchWorkingCountryServer(country).getOrThrow()
             activeProxyHost = srv.ip
             activeProxyPort = srv.port
+            verifiedExitIp = verifiedOutIp
             connectedCountry = country
             connectedServerInfo = "$verifiedOutIp (${srv.countryCode})"
 
@@ -244,6 +322,7 @@ object BuiltInVpnManager {
             connectedServerInfo = null
             activeProxyHost = null
             activeProxyPort = 0
+            verifiedExitIp = null
             Result.failure(e)
         }
     }
@@ -260,6 +339,7 @@ object BuiltInVpnManager {
             connectedServerInfo = null
             activeProxyHost = null
             activeProxyPort = 0
+            verifiedExitIp = null
 
             withContext(Dispatchers.Main) {
                 applyWebViewProxy(null, 0)
