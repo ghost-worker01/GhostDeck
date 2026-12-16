@@ -1,5 +1,6 @@
 package com.ghostdeck.app
 
+import android.content.Context
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,21 +50,48 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+fun saveSlots(context: Context, list: List<AccountSlot>) {
+    val arr = JSONArray()
+    list.forEach {
+        val obj = JSONObject()
+        obj.put("id", it.id)
+        obj.put("name", it.name)
+        obj.put("url", it.url)
+        arr.put(obj)
+    }
+    context.getSharedPreferences("ghostdeck_prefs", Context.MODE_PRIVATE)
+        .edit().putString("slots", arr.toString()).apply()
+}
+
+fun loadSlots(context: Context): List<AccountSlot> {
+    val raw = context.getSharedPreferences("ghostdeck_prefs", Context.MODE_PRIVATE)
+        .getString("slots", null) ?: return listOf(
+        AccountSlot("1", "Account 1", "https://httpbin.org/ip"),
+        AccountSlot("2", "Account 2", "https://httpbin.org/ip")
+    )
+    return try {
+        val arr = JSONArray(raw)
+        (0 until arr.length()).map { i ->
+            val obj = arr.getJSONObject(i)
+            AccountSlot(obj.getString("id"), obj.getString("name"), obj.getString("url"))
+        }
+    } catch (_: Exception) {
+        listOf(AccountSlot("1", "Account 1", "https://httpbin.org/ip"))
+    }
+}
+
 @Composable
 fun GhostDeckApp() {
     val context = LocalContext.current
-    var accounts by remember {
-        mutableStateOf(
-            listOf(
-                AccountSlot("1", "Account 1", "https://httpbin.org/ip"),
-                AccountSlot("2", "Account 2", "https://httpbin.org/ip")
-            )
-        )
-    }
+    var accounts by remember { mutableStateOf(loadSlots(context)) }
     var activeSlot by remember { mutableStateOf<AccountSlot?>(null) }
-    var warmCount by remember { mutableIntStateOf(0) }
+    var warmCount by remember { mutableIntStateOf(WebViewPoolManager.getWarmCount()) }
     var proxyText by remember { mutableStateOf("") }
     var showProxyDialog by remember { mutableStateOf(false) }
+    var editingSlot by remember { mutableStateOf<AccountSlot?>(null) }
+    var isAddingNew by remember { mutableStateOf(false) }
+    var inputName by remember { mutableStateOf("") }
+    var inputUrl by remember { mutableStateOf("") }
 
     val auroraBrush = Brush.verticalGradient(
         colors = listOf(Color(0xFF7B1FA2), Color(0xFF311B92), Color(0xFF0D1128))
@@ -138,8 +169,10 @@ fun GhostDeckApp() {
                 )
                 GlassStatCard(
                     title = if (proxyText.isBlank()) "Direct / VPN" else "Proxy Active",
-                    subtitle = if (proxyText.isBlank()) "WireGuard Ready" else proxyText,
-                    modifier = Modifier.weight(1f)
+                    subtitle = if (proxyText.isBlank()) "Tap to set proxy" else proxyText,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showProxyDialog = true }
                 )
             }
 
@@ -163,7 +196,10 @@ fun GhostDeckApp() {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .size(36.dp)
@@ -176,14 +212,27 @@ fun GhostDeckApp() {
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(slot.name, color = Color.White, fontWeight = FontWeight.Bold)
-                                    Text(slot.url, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+                                    Text(slot.url, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1)
                                 }
                             }
-                            IconButton(onClick = {
-                                WebViewPoolManager.closeWarmTab(slot.id)
-                                warmCount = WebViewPoolManager.getWarmCount()
-                            }) {
-                                Icon(Icons.Default.Close, contentDescription = "Close RAM", tint = Color.White.copy(alpha = 0.7f))
+                            Row {
+                                IconButton(onClick = {
+                                    editingSlot = slot
+                                    isAddingNew = false
+                                    inputName = slot.name
+                                    inputUrl = slot.url
+                                }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit Slot", tint = Color.White.copy(alpha = 0.8f))
+                                }
+                                IconButton(onClick = {
+                                    WebViewPoolManager.closeWarmTab(slot.id)
+                                    warmCount = WebViewPoolManager.getWarmCount()
+                                    val updated = accounts.filter { it.id != slot.id }
+                                    accounts = updated
+                                    saveSlots(context, updated)
+                                }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Delete Slot", tint = Color.White.copy(alpha = 0.7f))
+                                }
                             }
                         }
                     }
@@ -192,8 +241,11 @@ fun GhostDeckApp() {
 
             Button(
                 onClick = {
-                    val nextId = (accounts.size + 1).toString()
-                    accounts = accounts + AccountSlot(nextId, "Account $nextId", "https://httpbin.org/ip")
+                    val nextId = ((accounts.maxOfOrNull { it.id.toIntOrNull() ?: 0 } ?: 0) + 1).toString()
+                    editingSlot = AccountSlot(nextId, "Account $nextId", "https://muse.ai")
+                    isAddingNew = true
+                    inputName = "Account $nextId"
+                    inputUrl = "https://muse.ai"
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9C27B0))
@@ -205,10 +257,51 @@ fun GhostDeckApp() {
         }
     }
 
+    if (editingSlot != null) {
+        AlertDialog(
+            onDismissRequest = { editingSlot = null },
+            title = { Text(if (isAddingNew) "New Account Slot" else "Edit Account Slot") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = inputName,
+                        onValueChange = { inputName = it },
+                        label = { Text("Slot Name") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = inputUrl,
+                        onValueChange = { inputUrl = it },
+                        label = { Text("Target URL") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = editingSlot!!
+                    val cleanUrl = if (inputUrl.startsWith("http")) inputUrl.trim() else "https://${inputUrl.trim()}"
+                    WebViewPoolManager.closeWarmTab(target.id)
+                    warmCount = WebViewPoolManager.getWarmCount()
+                    val updated = if (isAddingNew) {
+                        accounts + AccountSlot(target.id, inputName.ifBlank { target.name }, cleanUrl)
+                    } else {
+                        accounts.map {
+                            if (it.id == target.id) it.copy(name = inputName.ifBlank { it.name }, url = cleanUrl) else it
+                        }
+                    }
+                    accounts = updated
+                    saveSlots(context, updated)
+                    editingSlot = null
+                }) { Text("Save") }
+            }
+        )
+    }
+
     if (showProxyDialog) {
         AlertDialog(
             onDismissRequest = { showProxyDialog = false },
-            title = { Text("Proxy for All Accounts") },
+            title = { Text("Global Proxy (HTTP/SOCKS)") },
             text = {
                 OutlinedTextField(
                     value = proxyText,
