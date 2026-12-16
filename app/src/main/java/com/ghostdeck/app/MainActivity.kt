@@ -1401,10 +1401,7 @@ fun NetworkSubScreen(
                     OutlinedTextField(
                         value = confTextInput,
                         onValueChange = { confTextInput = it },
-                        placeholder = { Text("[Interface]
-PrivateKey = ...
-[Peer]
-PublicKey = ...") },
+                        placeholder = { Text("[Interface]\nPrivateKey = ...\n[Peer]\nPublicKey = ...") },
                         modifier = Modifier.fillMaxWidth().height(160.dp)
                     )
                 }
