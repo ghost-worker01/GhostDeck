@@ -1,4 +1,8 @@
 package com.ghostdeck.app
+import android.provider.Settings
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 
 import androidx.compose.runtime.mutableIntStateOf
 import android.content.Intent
@@ -92,10 +96,10 @@ fun GhostDeckFullWorkspace() {
 
     // 4 Tema Warna Aurora Glass Workspace
     val themes = listOf(
-        Pair("Aurora Magenta", Brush.verticalGradient(listOf(Color(0xFF8E24AA), Color(0xFF3C1642), Color(0xFF0E122B)))),
-        Pair("Midnight Sapphire", Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFF1E2952), Color(0xFF0A0F24)))),
-        Pair("Emerald Nebula", Brush.verticalGradient(listOf(Color(0xFF00695C), Color(0xFF12344D), Color(0xFF090D1E)))),
-        Pair("Crimson Eclipse", Brush.verticalGradient(listOf(Color(0xFF880E4F), Color(0xFF381038), Color(0xFF120B24))))
+        Pair("Aurora Magenta", Brush.verticalGradient(listOf(Color(0xFF8E24AA), Color(0xFF3C1642), Color(0xFFFFFFFF)))),
+        Pair("Midnight Sapphire", Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFFD4AF37), Color(0xFFF2F4F8)))),
+        Pair("Emerald Nebula", Brush.verticalGradient(listOf(Color(0xFF00695C), Color(0xFFE6EEF6), Color(0xFFF6F7FB)))),
+        Pair("Crimson Eclipse", Brush.verticalGradient(listOf(Color(0xFF880E4F), Color(0xFF381038), Color(0xFFFFFBF2))))
     )
     val activeTheme = themes[themeIndex % themes.size]
 
@@ -149,7 +153,7 @@ fun GhostDeckFullWorkspace() {
                         inputProxy = ""
                     },
                     containerColor = Color.White,
-                    contentColor = Color(0xFF1A1836),
+                    contentColor = Color(0xFFF8FAFC),
                     shape = CircleShape
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Tambah Akun")
@@ -158,7 +162,7 @@ fun GhostDeckFullWorkspace() {
         },
         bottomBar = {
             Surface(
-                color = Color(0xFF161530).copy(alpha = 0.96f),
+                color = Color(0xFFFFFFFF).copy(alpha = 0.96f),
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
             ) {
@@ -194,7 +198,7 @@ fun GhostDeckFullWorkspace() {
                                 Icon(
                                     icon,
                                     contentDescription = label,
-                                    tint = if (active) Color(0xFF1A1836) else Color.White.copy(alpha = 0.75f),
+                                    tint = if (active) Color(0xFFF8FAFC) else Color.White.copy(alpha = 0.75f),
                                     modifier = Modifier.size(20.dp)
                                 )
                                 if (idx == 3 && aliveProcesses.isNotEmpty()) {
@@ -213,7 +217,7 @@ fun GhostDeckFullWorkspace() {
                             }
                             Text(
                                 label,
-                                color = if (active) Color(0xFF1A1836) else Color.White.copy(alpha = 0.75f),
+                                color = if (active) Color(0xFFF8FAFC) else Color.White.copy(alpha = 0.75f),
                                 fontSize = 10.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
                             )
@@ -371,7 +375,7 @@ fun GhostDeckFullWorkspace() {
 
             if (statusBanner != null) {
                 Surface(
-                    color = Color(0xFF1A1836),
+                    color = Color(0xFFF8FAFC),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                     modifier = Modifier
@@ -474,7 +478,7 @@ fun CountryFlagIcon(country: String, modifier: Modifier = Modifier) {
                     drawRect(Color(0xFF1E3A8A), Offset.Zero, Size(w * 0.45f, h * 0.55f))
                 }
                 "Germany" -> {
-                    drawRect(Color(0xFF111827), Offset.Zero, Size(w, h / 3f))
+                    drawRect(Color(0xFF1E293B), Offset.Zero, Size(w, h / 3f))
                     drawRect(Color(0xFFDC2626), Offset(0f, h / 3f), Size(w, h / 3f))
                     drawRect(Color(0xFFFACC15), Offset(0f, 2f * h / 3f), Size(w, h / 3f))
                 }
@@ -564,12 +568,17 @@ fun AccountsTabScreen(
                         .background(Color.White.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("G", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                    Image(
+                        painter = painterResource(id = R.drawable.logo_ghostdeck),
+                        contentDescription = "GhostDeck Logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text("GHOSTDECK v2", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("ALL YOUR ACCOUNTS, ONE PLACE", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
+                    Text("GHOSTDECK v2", color = Color(0xFF1E293B), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("ALL YOUR ACCOUNTS, ONE PLACE", color = Color(0xFF64748B), fontSize = 10.sp)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -706,7 +715,7 @@ fun AccountsTabScreen(
             }
             item {
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Text("GHOSTDECK v2 • AURORA GLASS WORKSPACE", color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp)
+                    Text("GHOSTDECK v2 • TITANIUM GOLD WORKSPACE", color = Color(0xFF64748B), fontSize = 10.sp)
                 }
             }
         }
@@ -831,7 +840,7 @@ fun MeetingTabScreen(
                     },
                     modifier = Modifier.clip(CircleShape).background(Color.White)
                 ) {
-                    Icon(Icons.Default.ArrowForward, contentDescription = "Send", tint = Color(0xFF1A1836))
+                    Icon(Icons.Default.ArrowForward, contentDescription = "Send", tint = Color(0xFFF8FAFC))
                 }
             }
         }
@@ -1051,7 +1060,7 @@ fun SettingsTabScreen(
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(onClick = {}, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color.White)) {
-                Text("Language", color = Color(0xFF1A1836), fontSize = 11.sp)
+                Text("Language", color = Color(0xFFF8FAFC), fontSize = 11.sp)
             }
             OutlinedButton(onClick = onGoAccounts, modifier = Modifier.weight(1f)) {
                 Text("Accounts", color = Color.White, fontSize = 11.sp)
@@ -1077,14 +1086,14 @@ fun SettingsTabScreen(
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = if (isIndonesian) Color.White else Color.White.copy(alpha = 0.1f))
                 ) {
-                    Text("Bahasa Indonesia", color = if (isIndonesian) Color(0xFF1A1836) else Color.White, fontSize = 12.sp)
+                    Text("Bahasa Indonesia", color = if (isIndonesian) Color(0xFFF8FAFC) else Color.White, fontSize = 12.sp)
                 }
                 Button(
                     onClick = { onSetIndonesian(false) },
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = if (!isIndonesian) Color.White else Color.White.copy(alpha = 0.1f))
                 ) {
-                    Text("English", color = if (!isIndonesian) Color(0xFF1A1836) else Color.White, fontSize = 12.sp)
+                    Text("English", color = if (!isIndonesian) Color(0xFFF8FAFC) else Color.White, fontSize = 12.sp)
                 }
             }
         }
@@ -1281,7 +1290,7 @@ fun NetworkSubScreen(
                                 CountryFlagIcon(country = country)
                                 Text(
                                     text = if (hasConf) "✓ $country" else country,
-                                    color = if (active) Color(0xFF1A1836) else Color.White,
+                                    color = if (active) Color(0xFFF8FAFC) else Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
@@ -1309,7 +1318,7 @@ fun NetworkSubScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CountryFlagIcon(country = selectedCountry)
-                        Text("Disconnect VPN • $selectedCountry", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Putuskan • $selectedCountry", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 }
             } else {
@@ -1330,7 +1339,7 @@ fun NetworkSubScreen(
                         CountryFlagIcon(country = selectedCountry)
                         Text(
                             text = if (isConnecting) "Connecting..." else if (hasSelectedConf) "Connect VPN • $selectedCountry" else "Auto-Connect VPN • $selectedCountry",
-                            color = Color(0xFF1A1836),
+                            color = Color(0xFFF8FAFC),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1379,7 +1388,7 @@ fun NetworkSubScreen(
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White)
                 ) {
-                    Text("Save", color = Color(0xFF1A1836), fontWeight = FontWeight.Bold)
+                    Text("Save", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
                 }
             }
         }
