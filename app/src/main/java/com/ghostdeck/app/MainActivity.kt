@@ -96,10 +96,10 @@ fun GhostDeckFullWorkspace() {
 
     // 4 Tema Warna Aurora Glass Workspace
     val themes = listOf(
-        Pair("Aurora Magenta", Brush.verticalGradient(listOf(Color(0xFF8E24AA), Color(0xFF3C1642), Color(0xFFFFFFFF)))),
-        Pair("Midnight Sapphire", Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFFD4AF37), Color(0xFFF2F4F8)))),
-        Pair("Emerald Nebula", Brush.verticalGradient(listOf(Color(0xFF00695C), Color(0xFFE6EEF6), Color(0xFFF6F7FB)))),
-        Pair("Crimson Eclipse", Brush.verticalGradient(listOf(Color(0xFF880E4F), Color(0xFF381038), Color(0xFFFFFBF2))))
+        Pair("Aurora Navy Gold", Brush.verticalGradient(listOf(Color(0xFF071426), Color(0xFF0B1D36), Color(0xFF09132B)))),
+        Pair("Midnight Sapphire", Brush.verticalGradient(listOf(Color(0xFF061529), Color(0xFF0D2847), Color(0xFF081020)))),
+        Pair("Emerald Obsidian", Brush.verticalGradient(listOf(Color(0xFF061F24), Color(0xFF0A2E36), Color(0xFF07131A)))),
+        Pair("Royal Slate Gold", Brush.verticalGradient(listOf(Color(0xFF0E172A), Color(0xFF1E293B), Color(0xFF090F1D))))
     )
     val activeTheme = themes[themeIndex % themes.size]
 
@@ -577,8 +577,8 @@ fun AccountsTabScreen(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text("GHOSTDECK v2", color = Color(0xFF1E293B), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("ALL YOUR ACCOUNTS, ONE PLACE", color = Color(0xFF64748B), fontSize = 10.sp)
+                    Text("GHOSTDECK v2", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("ALL YOUR ACCOUNTS, ONE PLACE", color = Color(0xFFE2E8F0), fontSize = 10.sp)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -715,7 +715,7 @@ fun AccountsTabScreen(
             }
             item {
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Text("GHOSTDECK v2 • TITANIUM GOLD WORKSPACE", color = Color(0xFF64748B), fontSize = 10.sp)
+                    Text("GHOSTDECK v2 • AURORA GLASS WORKSPACE", color = Color(0xFFCBD5E1), fontSize = 10.sp)
                 }
             }
         }
