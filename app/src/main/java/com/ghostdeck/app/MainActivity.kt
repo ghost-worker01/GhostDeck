@@ -152,7 +152,7 @@ fun GhostDeckFullWorkspace() {
                         inputUrl = "https://muse.ai"
                         inputProxy = ""
                     },
-                    containerColor = Color.White,
+                    containerColor = Color(0xFF162844),
                     contentColor = Color(0xFFD4AF37),
                     shape = CircleShape
                 ) {
@@ -1284,7 +1284,7 @@ fun NetworkSubScreen(
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (active) Color.White else Color.White.copy(alpha = 0.08f)
+                                containerColor = if (active) Color(0xFF162844) else Color.White.copy(alpha = 0.08f)
                             )
                         ) {
                             Row(
@@ -1294,7 +1294,7 @@ fun NetworkSubScreen(
                                 CountryFlagIcon(country = country)
                                 Text(
                                     text = if (hasConf) "✓ $country" else country,
-                                    color = if (active) Color(0xFF0A1628) else Color.White,
+                                    color = if (active) Color(0xFFD4AF37) else Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
@@ -1337,7 +1337,7 @@ fun NetworkSubScreen(
                     },
                     enabled = !isConnecting,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF162844))
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CountryFlagIcon(country = selectedCountry)
@@ -1414,7 +1414,7 @@ fun NetworkSubScreen(
                 Button(
                     onClick = { onSaveGlobalProxy(proxyInput.trim()) },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF162844))
                 ) {
                     Text("Save", color = Color(0xFF0A1628), fontWeight = FontWeight.Bold)
                 }
