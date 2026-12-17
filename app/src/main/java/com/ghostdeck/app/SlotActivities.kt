@@ -55,6 +55,26 @@ abstract class BaseSlotActivity(private val slotNumber: Int) : ComponentActivity
         val autoCountryProxy = getSharedPreferences("ghostdeck_prefs", android.content.Context.MODE_PRIVATE)
             .getString("auto_country_proxy", "") ?: ""
         val proxyUrl = if (rawSlotProxy.isNotBlank()) rawSlotProxy else autoCountryProxy
+        if (proxyUrl.isNotBlank()) {
+            val cleanProxy = proxyUrl.trim()
+                .removePrefix("http://")
+                .removePrefix("https://")
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                val cfg = ProxyConfig.Builder()
+                    .addProxyRule("http://$cleanProxy")
+                    .build()
+                val latch = java.util.concurrent.CountDownLatch(1)
+                ProxyController.getInstance().setProxyOverride(
+                    cfg,
+                    java.util.concurrent.Executors.newSingleThreadExecutor()
+                ) {
+                    latch.countDown()
+                }
+                try {
+                    latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+                } catch (_: Exception) {}
+            }
+        }
         val injectPrompt = intent.getStringExtra("INJECT_PROMPT") ?: ""
 
         applySlotProxy(proxyUrl)
@@ -185,8 +205,7 @@ abstract class BaseSlotActivity(private val slotNumber: Int) : ComponentActivity
                     }
                     val config = ProxyConfig.Builder()
                         .addProxyRule(rule)
-                        .addDirect()
-                        .build()
+                                                .build()
                     ProxyController.getInstance().setProxyOverride(config, { it.run() }, {})
                 }
             }
