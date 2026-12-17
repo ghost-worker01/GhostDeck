@@ -1059,7 +1059,11 @@ fun SettingsTabScreen(
         Text("APPEARANCE, WALLPAPER, AND THEME", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Button(onClick = {}, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color.White)) {
+            Button(onClick = {}, modifier = Modifier.weight(1f), border = BorderStroke(1.2.dp, Color(0xFFD4AF37)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF162844),
+                            contentColor = Color(0xFFD4AF37)
+                        )) {
                 Text("Language", color = Color(0xFFD4AF37), fontSize = 11.sp)
             }
             OutlinedButton(onClick = onGoAccounts, modifier = Modifier.weight(1f)) {
@@ -1339,13 +1343,37 @@ fun NetworkSubScreen(
                         CountryFlagIcon(country = selectedCountry)
                         Text(
                             text = if (isConnecting) "Connecting..." else if (hasSelectedConf) "Connect VPN • $selectedCountry" else "Auto-Connect VPN • $selectedCountry",
-                            color = Color(0xFF0A1628),
+                            color = Color(0xFFD4AF37),
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    try {
+                        context.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_VPN_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (_: Exception) {}
+                },
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, Color(0xFFD4AF37)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color(0xFF162844),
+                    contentColor = Color(0xFFD4AF37)
+                )
+            ) {
+                Text(
+                    "VPN Android (Setelan HP)",
+                    color = Color(0xFFD4AF37),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+            }
             Spacer(modifier = Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onCheckIp, modifier = Modifier.weight(1f)) {
