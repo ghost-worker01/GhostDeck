@@ -186,7 +186,7 @@ fun GhostDeckFullWorkspace() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (active) Color.White else Color.Transparent)
+                                .background(if (active) Color(0xFFD4AF37).copy(alpha = 0.16f) else Color.Transparent)
                                 .clickable {
                                     selectedTab = idx
                                     showNetworkScreen = false
