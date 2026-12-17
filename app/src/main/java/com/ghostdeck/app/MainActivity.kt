@@ -153,7 +153,7 @@ fun GhostDeckFullWorkspace() {
                         inputProxy = ""
                     },
                     containerColor = Color.White,
-                    contentColor = Color(0xFFF8FAFC),
+                    contentColor = Color(0xFFD4AF37),
                     shape = CircleShape
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Tambah Akun")
@@ -162,7 +162,7 @@ fun GhostDeckFullWorkspace() {
         },
         bottomBar = {
             Surface(
-                color = Color(0xFFFFFFFF).copy(alpha = 0.96f),
+                color = Color(0xFF0A1628).copy(alpha = 0.96f),
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
             ) {
@@ -198,7 +198,7 @@ fun GhostDeckFullWorkspace() {
                                 Icon(
                                     icon,
                                     contentDescription = label,
-                                    tint = if (active) Color(0xFFF8FAFC) else Color.White.copy(alpha = 0.75f),
+                                    tint = if (active) Color(0xFFD4AF37) else Color.White.copy(alpha = 0.75f),
                                     modifier = Modifier.size(20.dp)
                                 )
                                 if (idx == 3 && aliveProcesses.isNotEmpty()) {
@@ -217,7 +217,7 @@ fun GhostDeckFullWorkspace() {
                             }
                             Text(
                                 label,
-                                color = if (active) Color(0xFFF8FAFC) else Color.White.copy(alpha = 0.75f),
+                                color = if (active) Color(0xFFD4AF37) else Color.White.copy(alpha = 0.75f),
                                 fontSize = 10.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
                             )
@@ -375,7 +375,7 @@ fun GhostDeckFullWorkspace() {
 
             if (statusBanner != null) {
                 Surface(
-                    color = Color(0xFFF8FAFC),
+                    color = Color(0xFF0A1628),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                     modifier = Modifier
@@ -840,7 +840,7 @@ fun MeetingTabScreen(
                     },
                     modifier = Modifier.clip(CircleShape).background(Color.White)
                 ) {
-                    Icon(Icons.Default.ArrowForward, contentDescription = "Send", tint = Color(0xFFF8FAFC))
+                    Icon(Icons.Default.ArrowForward, contentDescription = "Send", tint = Color(0xFFD4AF37))
                 }
             }
         }
@@ -1060,7 +1060,7 @@ fun SettingsTabScreen(
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(onClick = {}, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color.White)) {
-                Text("Language", color = Color(0xFFF8FAFC), fontSize = 11.sp)
+                Text("Language", color = Color(0xFFD4AF37), fontSize = 11.sp)
             }
             OutlinedButton(onClick = onGoAccounts, modifier = Modifier.weight(1f)) {
                 Text("Accounts", color = Color.White, fontSize = 11.sp)
@@ -1086,14 +1086,14 @@ fun SettingsTabScreen(
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = if (isIndonesian) Color.White else Color.White.copy(alpha = 0.1f))
                 ) {
-                    Text("Bahasa Indonesia", color = if (isIndonesian) Color(0xFFF8FAFC) else Color.White, fontSize = 12.sp)
+                    Text("Bahasa Indonesia", color = if (isIndonesian) Color(0xFF0A1628) else Color.White, fontSize = 12.sp)
                 }
                 Button(
                     onClick = { onSetIndonesian(false) },
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = if (!isIndonesian) Color.White else Color.White.copy(alpha = 0.1f))
                 ) {
-                    Text("English", color = if (!isIndonesian) Color(0xFFF8FAFC) else Color.White, fontSize = 12.sp)
+                    Text("English", color = if (!isIndonesian) Color(0xFF0A1628) else Color.White, fontSize = 12.sp)
                 }
             }
         }
@@ -1290,7 +1290,7 @@ fun NetworkSubScreen(
                                 CountryFlagIcon(country = country)
                                 Text(
                                     text = if (hasConf) "✓ $country" else country,
-                                    color = if (active) Color(0xFFF8FAFC) else Color.White,
+                                    color = if (active) Color(0xFF0A1628) else Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
@@ -1339,7 +1339,7 @@ fun NetworkSubScreen(
                         CountryFlagIcon(country = selectedCountry)
                         Text(
                             text = if (isConnecting) "Connecting..." else if (hasSelectedConf) "Connect VPN • $selectedCountry" else "Auto-Connect VPN • $selectedCountry",
-                            color = Color(0xFFF8FAFC),
+                            color = Color(0xFF0A1628),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1388,7 +1388,7 @@ fun NetworkSubScreen(
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White)
                 ) {
-                    Text("Save", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold)
+                    Text("Save", color = Color(0xFF0A1628), fontWeight = FontWeight.Bold)
                 }
             }
         }
